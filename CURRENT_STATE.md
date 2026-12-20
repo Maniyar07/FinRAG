@@ -121,6 +121,12 @@ Phase 1–2 portfolio cleanup, P0/P1 bug fixes, and modular splits (S1–S5): **
 - Markdown relative-link check across 37 tracked `.md` files: **0 broken links**.
 - Limits: `node` is not installed locally to run `node --check` on `frontend/app.js`; no provider-backed live evaluation, RAGAS scoring, or training benchmark was run.
 
+Frontend UI/UX redesign (`ui-redesign` branch after `580f55b`): **20 December 2026**:
+
+- Rebuilt `finrag/frontend/index.html`, `styles.css`, and `app.js` with Editorial Paper (Light) + Graphite (Dark) design tokens, semantic `10-K`/`Call`/`Calc` accents, slim collapsible history-only rail, unified auto-growing composer with integrated scope controls and sliding segmented pill, dynamic catalogue-driven coverage matrix, live SSE pipeline stepper with elapsed timer, Executive Memo report layout with `Copy CSV`/`Copy Markdown`, on-demand resizable right-hand Evidence Inspector (mobile bottom sheet), `Ctrl+K` command palette, `/` focus shortcut, and top-center non-overlapping toasts — preserving strict CSP (`style-src 'self'; script-src 'self'`), zero `.innerHTML`, localStorage keys, and FastAPI/SSE contracts.
+- Verification: `pytest tests fine_tuning/dataset_factory/tests -q` passed **759 passed, 48 warnings, 70 subtests passed** (including `test_fastapi.py` static/CSP/security checks); static check confirmed 0 duplicate/missing DOM IDs, 0 missing `elements.*`/`state.*` properties, 0 sub-12px font sizes, 0 inline styles/scripts, 0 `.innerHTML`, and balanced CSS/JS brackets.
+- Limits: `node` is not installed locally and no live browser MCP was connected in this session; visually inspect Light/Dark, sidebar collapse, multi-line typing, streaming, Evidence Inspector drag-resize, and mobile layout before merging `ui-redesign` into `main`.
+
 These results describe the source and environment tested here. A new PC still
 needs its own dependency/configuration checks and a startup/query check. No fresh
 provider-backed quality evaluation, RAGAS scoring, training, or inference benchmark

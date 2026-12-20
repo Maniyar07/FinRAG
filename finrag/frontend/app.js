@@ -5,6 +5,14 @@ const THEME_KEY = "finrag.theme";
 const SIDEBAR_KEY = "finrag.sidebar-collapsed";
 const MAX_SAVED_CHATS = 12;
 const MAX_SAVED_MESSAGES = 40;
+const AUTO_COLLAPSE_BREAKPOINT = 1180;
+const MOBILE_SIDEBAR_BREAKPOINT = 920;
+
+const STAGE_SEQUENCE = [
+  { key: "request_validated", label: "Validate scope & request controls" },
+  { key: "finrag_pipeline", label: "Retrieve evidence, validate facts & math" },
+  { key: "response_ready", label: "Audit citations & prepare memo" },
+];
 
 const emptyScope = () => ({
   tickers: [],
@@ -23,8 +31,9 @@ function cleanMetrics(candidate) {
   const integer = (value) => Math.floor(number(value));
   const inputTokens = integer(candidate.input_tokens);
   const outputTokens = integer(candidate.output_tokens);
-  const optionalNumber = (value) => value === null || value === undefined
-    ? null : Number.isFinite(Number(value)) && Number(value) >= 0 ? Number(value) : null;
+  const optionalNumber = (value) => (value === null || value === undefined
+    ? null
+    : Number.isFinite(Number(value)) && Number(value) >= 0 ? Number(value) : null);
   return {
     latency_ms: number(candidate.latency_ms),
     llm_calls: integer(candidate.llm_calls),
@@ -80,6 +89,14 @@ function safeStorageGet(key) {
   }
 }
 
+function safeStorageSet(key, value) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Storage may be unavailable in strict privacy contexts.
+  }
+}
+
 const state = {
   catalogue: null,
   chats: [],
@@ -88,56 +105,108 @@ const state = {
   busy: false,
   lastAttempt: null,
   theme: safeStorageGet(THEME_KEY) || "system",
+  sidebarCollapsed: safeStorageGet(SIDEBAR_KEY) === "true",
+  railAutoCollapsed: false,
+  drawerOpen: false,
+  drawerSources: [],
+  activeSourceId: null,
+  drawerWidth: 370,
+  lastFocusBeforeDrawer: null,
+  stageKey: "request_validated",
+  stageStartedAt: 0,
+  stageTimerId: null,
+  paletteIndex: 0,
+  paletteCommands: [],
 };
 
 const elements = {
   appShell: document.getElementById("appShell"),
   sidebar: document.getElementById("sidebar"),
+  brandButton: document.getElementById("brandButton"),
   collapseSidebar: document.getElementById("collapseSidebar"),
+  expandSidebarButton: document.getElementById("expandSidebarButton"),
   mobileMenuButton: document.getElementById("mobileMenuButton"),
   sidebarScrim: document.getElementById("sidebarScrim"),
   newChatButton: document.getElementById("newChatButton"),
+  railSearchButton: document.getElementById("railSearchButton"),
+  railHistoryButton: document.getElementById("railHistoryButton"),
+  railSourcesButton: document.getElementById("railSourcesButton"),
   clearHistoryButton: document.getElementById("clearHistoryButton"),
   historySearch: document.getElementById("historySearch"),
+  historyCount: document.getElementById("historyCount"),
   historyList: document.getElementById("historyList"),
+  indexRow: document.getElementById("indexRow"),
   indexFilter: document.getElementById("indexFilter"),
+  traceControl: document.getElementById("traceControl"),
+  traceToggle: document.getElementById("traceToggle"),
+  sidebarFooter: document.getElementById("sidebarFooter"),
+  healthDot: document.getElementById("healthDot"),
+  healthDotCompact: document.getElementById("healthDotCompact"),
+  indexFooterLabel: document.getElementById("indexFooterLabel"),
+  healthText: document.getElementById("healthText"),
+  crumbSection: document.getElementById("crumbSection"),
+  crumbSep: document.getElementById("crumbSep"),
+  conversationTitle: document.getElementById("conversationTitle"),
+  themePicker: document.getElementById("themePicker"),
+  themeButton: document.getElementById("themeButton"),
+  themeIconSystem: document.getElementById("themeIconSystem"),
+  themeIconLight: document.getElementById("themeIconLight"),
+  themeIconDark: document.getElementById("themeIconDark"),
+  themeMenu: document.getElementById("themeMenu"),
+  themeChoices: [...document.querySelectorAll("[data-theme-choice]")],
+  traceTopButton: document.getElementById("traceTopButton"),
+  evidenceToggleButton: document.getElementById("evidenceToggleButton"),
+  evidenceCount: document.getElementById("evidenceCount"),
+  chatScroll: document.getElementById("chatScroll"),
+  welcomePanel: document.getElementById("welcomePanel"),
+  corpusDot: document.getElementById("corpusDot"),
+  corpusSummary: document.getElementById("corpusSummary"),
+  toggleMatrixButton: document.getElementById("toggleMatrixButton"),
+  coverageMatrixWrap: document.getElementById("coverageMatrixWrap"),
+  coverageTableHead: document.getElementById("coverageTableHead"),
+  coverageTableBody: document.getElementById("coverageTableBody"),
+  emptyComposerSlot: document.getElementById("emptyComposerSlot"),
+  promptGrid: document.getElementById("promptGrid"),
+  messages: document.getElementById("messages"),
+  stageBar: document.getElementById("stageBar"),
+  stageTimer: document.getElementById("stageTimer"),
+  stageText: document.getElementById("stageText"),
+  stepperList: document.getElementById("stepperList"),
+  stopButton: document.getElementById("stopButton"),
+  retryBar: document.getElementById("retryBar"),
+  retryButton: document.getElementById("retryButton"),
+  bottomComposerSlot: document.getElementById("bottomComposerSlot"),
+  bottomComposerContainer: document.getElementById("bottomComposerContainer"),
+  composerForm: document.getElementById("composerForm"),
+  questionInput: document.getElementById("questionInput"),
   companyFilter: document.getElementById("companyFilter"),
   companyPicker: document.getElementById("companyPicker"),
   companyPickerButton: document.getElementById("companyPickerButton"),
   companySelectedText: document.getElementById("companySelectedText"),
   companyMenu: document.getElementById("companyMenu"),
   yearFilter: document.getElementById("yearFilter"),
+  docSegTrack: document.getElementById("docSegTrack"),
+  docSegThumb: document.getElementById("docSegThumb"),
+  docSegButtons: [...document.querySelectorAll("[data-doc-seg]")],
   documentFilter: document.getElementById("documentFilter"),
-  scopeStatus: document.getElementById("scopeStatus"),
-  traceControl: document.getElementById("traceControl"),
-  traceToggle: document.getElementById("traceToggle"),
-  themePicker: document.getElementById("themePicker"),
-  themeButton: document.getElementById("themeButton"),
-  themeIcon: document.getElementById("themeIcon"),
-  themeMenu: document.getElementById("themeMenu"),
-  themeChoices: [...document.querySelectorAll("[data-theme-choice]")],
-  healthDot: document.getElementById("healthDot"),
-  healthText: document.getElementById("healthText"),
-  conversationTitle: document.getElementById("conversationTitle"),
-  activeScope: document.getElementById("activeScope"),
-  chatScroll: document.getElementById("chatScroll"),
-  welcomePanel: document.getElementById("welcomePanel"),
-  promptGrid: document.getElementById("promptGrid"),
-  messages: document.getElementById("messages"),
-  stageBar: document.getElementById("stageBar"),
-  stageText: document.getElementById("stageText"),
-  stopButton: document.getElementById("stopButton"),
-  retryBar: document.getElementById("retryBar"),
-  retryButton: document.getElementById("retryButton"),
-  composerForm: document.getElementById("composerForm"),
-  questionInput: document.getElementById("questionInput"),
   sendButton: document.getElementById("sendButton"),
-  evidenceDialog: document.getElementById("evidenceDialog"),
-  evidenceList: document.getElementById("evidenceList"),
+  evidenceResizeHandle: document.getElementById("evidenceResizeHandle"),
+  evidenceDrawer: document.getElementById("evidenceDrawer"),
+  evidenceCounter: document.getElementById("evidenceCounter"),
+  evidencePrevButton: document.getElementById("evidencePrevButton"),
+  evidenceNextButton: document.getElementById("evidenceNextButton"),
   closeEvidenceButton: document.getElementById("closeEvidenceButton"),
+  evidenceTabs: document.getElementById("evidenceTabs"),
+  evidenceDocBadge: document.getElementById("evidenceDocBadge"),
+  evidenceBody: document.getElementById("evidenceBody"),
+  copyExcerptButton: document.getElementById("copyExcerptButton"),
+  evidenceScrim: document.getElementById("evidenceScrim"),
   traceDialog: document.getElementById("traceDialog"),
   traceOutput: document.getElementById("traceOutput"),
   closeTraceButton: document.getElementById("closeTraceButton"),
+  paletteDialog: document.getElementById("paletteDialog"),
+  paletteInput: document.getElementById("paletteInput"),
+  paletteList: document.getElementById("paletteList"),
   toastRegion: document.getElementById("toastRegion"),
 };
 
@@ -146,6 +215,53 @@ function makeId() {
     return window.crypto.randomUUID();
   }
   return `chat-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
+
+function createSvg(width, height, viewBox, paths) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("width", String(width));
+  svg.setAttribute("height", String(height));
+  svg.setAttribute("viewBox", viewBox);
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("aria-hidden", "true");
+  for (const attrs of paths) {
+    const el = document.createElementNS("http://www.w3.org/2000/svg", attrs.tag || "path");
+    for (const [key, value] of Object.entries(attrs)) {
+      if (key !== "tag") el.setAttribute(key, String(value));
+    }
+    svg.append(el);
+  }
+  return svg;
+}
+
+function copyText(text, label) {
+  const value = String(text || "");
+  if (!value) return;
+  if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+    navigator.clipboard.writeText(value).then(
+      () => showToast(`${label} copied`),
+      () => fallbackCopy(value, label),
+    );
+    return;
+  }
+  fallbackCopy(value, label);
+}
+
+function fallbackCopy(value, label) {
+  const area = document.createElement("textarea");
+  area.value = value;
+  area.setAttribute("readonly", "readonly");
+  area.className = "sr-only";
+  document.body.append(area);
+  area.select();
+  let ok = false;
+  try {
+    ok = document.execCommand("copy");
+  } catch {
+    ok = false;
+  }
+  area.remove();
+  showToast(ok ? `${label} copied` : `Could not copy ${label}`, ok ? "info" : "error");
 }
 
 function newChatRecord(filters = null) {
@@ -173,6 +289,33 @@ function defaultFilters() {
 
 function currentChat() {
   return state.chats.find((chat) => chat.id === state.activeChatId) || null;
+}
+
+function normalizeSources(sources) {
+  return (Array.isArray(sources) ? sources : []).map((source, index) => ({
+    ...source,
+    display_id: source.internal_id ? source.id : `S${index + 1}`,
+  }));
+}
+
+function latestAssistantWithSources(chat) {
+  if (!chat) return null;
+  for (let i = chat.messages.length - 1; i >= 0; i -= 1) {
+    const msg = chat.messages[i];
+    if (msg.role === "assistant" && Array.isArray(msg.sources) && msg.sources.length) {
+      return msg;
+    }
+  }
+  return null;
+}
+
+function latestAssistantWithTrace(chat) {
+  if (!chat) return null;
+  for (let i = chat.messages.length - 1; i >= 0; i -= 1) {
+    const msg = chat.messages[i];
+    if (msg.role === "assistant" && msg.trace) return msg;
+  }
+  return null;
 }
 
 function cleanStoredChat(candidate) {
@@ -229,13 +372,14 @@ function loadHistory() {
     if (Array.isArray(stored)) {
       state.chats = stored.map(cleanStoredChat).filter(Boolean).slice(0, MAX_SAVED_CHATS);
     }
-  } catch (_error) {
-    localStorage.removeItem(STORAGE_KEY);
+  } catch {
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // Ignore storage removal errors in strict contexts.
+    }
   }
-  if (!state.chats.length) {
-    const chat = newChatRecord();
-    state.chats = [chat];
-  }
+  if (!state.chats.length) state.chats = [newChatRecord()];
   state.activeChatId = state.chats[0].id;
 }
 
@@ -263,7 +407,7 @@ function saveHistory() {
   state.chats = state.chats.slice(0, MAX_SAVED_CHATS);
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state.chats.map(compactForStorage)));
-  } catch (_error) {
+  } catch {
     showToast("Chat history could not be saved in this browser.", "error");
   }
   renderHistory();
@@ -279,6 +423,30 @@ function setOptions(select, items, selectedValue = "") {
   }
   const valid = items.some((item) => item.value === selectedValue);
   select.value = valid ? selectedValue : (items[0]?.value || "");
+}
+
+function moveSegThumb() {
+  const track = elements.docSegTrack;
+  const thumb = elements.docSegThumb;
+  const active = elements.docSegButtons.find((btn) => btn.getAttribute("aria-pressed") === "true");
+  if (!track || !thumb || !active) return;
+  const trackRect = track.getBoundingClientRect();
+  const btnRect = active.getBoundingClientRect();
+  if (!trackRect.width || !btnRect.width) return;
+  thumb.style.width = `${btnRect.width}px`;
+  thumb.style.transform = `translateX(${btnRect.left - trackRect.left - 2}px)`;
+}
+
+function syncDocSeg() {
+  const current = elements.documentFilter.value;
+  const available = new Set([...elements.documentFilter.options].map((opt) => opt.value));
+  for (const button of elements.docSegButtons) {
+    const value = button.dataset.docSeg;
+    const isActive = value === current;
+    button.setAttribute("aria-pressed", String(isActive));
+    button.disabled = state.busy || !state.catalogue || !available.has(value);
+  }
+  requestAnimationFrame(moveSegThumb);
 }
 
 function closeCompanyMenu({ restoreFocus = false } = {}) {
@@ -306,7 +474,7 @@ function selectCompany(value) {
 
 function syncCompanyPicker() {
   const value = elements.companyFilter.value;
-  elements.companySelectedText.textContent = value || "All";
+  elements.companySelectedText.textContent = value || "All companies";
   for (const option of elements.companyMenu.querySelectorAll(".company-option")) {
     const selected = option.dataset.value === value;
     option.setAttribute("aria-selected", String(selected));
@@ -318,7 +486,7 @@ function syncCompanyPicker() {
 function populateCompanyPicker(companies) {
   elements.companyMenu.replaceChildren();
   const options = [
-    { ticker: "", name: "Search every available company", shortLabel: "All" },
+    { ticker: "", name: "Every indexed company", shortLabel: "All" },
     ...companies.map((company) => ({
       ticker: company.ticker,
       name: company.name,
@@ -352,6 +520,157 @@ function selectedIndex() {
     || null;
 }
 
+function docTypeBadgeInfo(docType) {
+  const normalized = String(docType || "").toUpperCase();
+  if (normalized === "10K") return { label: "10-K", cls: "badge-10k" };
+  if (normalized === "TRANSCRIPT") return { label: "Call", cls: "badge-call" };
+  if (normalized === "CALC") return { label: "Calc", cls: "badge-calc" };
+  return { label: docType || "Doc", cls: "badge-10k" };
+}
+
+function renderCorpusPanel(index) {
+  if (!index) return;
+  const tickers = index.companies.map((c) => c.ticker);
+  const years = index.fiscal_years;
+  const yearRange = years.length > 1 ? `FY${years[0]}–${years[years.length - 1]}` : (years[0] ? `FY${years[0]}` : "");
+  const parts = [index.version];
+  if (tickers.length) parts.push(tickers.join(", "));
+  if (yearRange) parts.push(yearRange);
+  elements.corpusSummary.textContent = parts.join(" · ");
+  elements.corpusDot.classList.remove("error");
+  elements.corpusDot.classList.add("ready");
+  elements.indexFooterLabel.textContent = index.version;
+
+  // Dynamic Coverage Matrix (zero hardcoded tickers or years)
+  elements.coverageTableHead.replaceChildren();
+  elements.coverageTableBody.replaceChildren();
+  const headRow = document.createElement("tr");
+  const companyTh = document.createElement("th");
+  companyTh.scope = "col";
+  companyTh.textContent = "Company";
+  headRow.append(companyTh);
+  for (const year of years) {
+    const th = document.createElement("th");
+    th.scope = "col";
+    th.textContent = `FY${year}`;
+    headRow.append(th);
+  }
+  elements.coverageTableHead.append(headRow);
+
+  for (const company of index.companies) {
+    const row = document.createElement("tr");
+    const nameTd = document.createElement("td");
+    const wrap = document.createElement("span");
+    wrap.className = "coverage-company";
+    const strong = document.createElement("strong");
+    strong.textContent = company.ticker;
+    const span = document.createElement("span");
+    span.textContent = company.name;
+    wrap.append(strong, span);
+    nameTd.append(wrap);
+    row.append(nameTd);
+
+    for (const year of years) {
+      const td = document.createElement("td");
+      const badges = document.createElement("div");
+      badges.className = "coverage-badges";
+      for (const docType of index.document_types) {
+        const info = docTypeBadgeInfo(docType);
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `coverage-cell-btn ${info.cls}`;
+        btn.textContent = info.label;
+        btn.title = `Lock scope: ${company.ticker} · FY${year} · ${info.label}`;
+        btn.addEventListener("click", () => {
+          applyScopeSelection(company.ticker, year, docType);
+          showToast(`Scope set: ${company.ticker} · FY${year} · ${info.label}`);
+          elements.questionInput.focus();
+        });
+        badges.append(btn);
+      }
+      td.append(badges);
+      row.append(td);
+    }
+    elements.coverageTableBody.append(row);
+  }
+
+  // Dynamic Starter Queries (derived purely from live catalogue)
+  elements.promptGrid.replaceChildren();
+  const c0 = index.companies[0];
+  const c1 = index.companies[1] || c0;
+  const y0 = years[0] || "";
+  const yLast = years[years.length - 1] || y0;
+  const has10k = index.document_types.includes("10K");
+  const hasCall = index.document_types.includes("TRANSCRIPT");
+
+  const starters = [];
+  if (c0 && y0 && has10k) {
+    starters.push({
+      prompt: `Summarize ${c0.name}'s ${y0} risk factors from its 10-K.`,
+      company: c0.ticker,
+      year: y0,
+      docType: "10K",
+      tag: "10-K Risks",
+      cls: "badge-10k",
+    });
+  }
+  if (c1 && yLast && hasCall) {
+    starters.push({
+      prompt: `What did ${c1.name} management highlight on margins in its ${yLast} earnings call?`,
+      company: c1.ticker,
+      year: yLast,
+      docType: "TRANSCRIPT",
+      tag: "Call",
+      cls: "badge-call",
+    });
+  }
+  if (c0 && years.length >= 2 && has10k) {
+    starters.push({
+      prompt: `Compare ${c0.ticker} ${y0} and ${yLast} revenue from the 10-Ks in a table.`,
+      company: c0.ticker,
+      year: "",
+      docType: "10K",
+      tag: "YoY Table",
+      cls: "badge-calc",
+    });
+  }
+  for (const starter of starters) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "starter-row";
+    const text = document.createElement("span");
+    text.className = "starter-text";
+    text.textContent = starter.prompt;
+    const badge = document.createElement("span");
+    badge.className = `doc-badge ${starter.cls}`;
+    badge.textContent = starter.tag;
+    btn.append(text, badge);
+    btn.addEventListener("click", () => {
+      if (state.busy) return;
+      applyScopeSelection(starter.company, starter.year, starter.docType);
+      elements.questionInput.value = starter.prompt;
+      autoResizeInput();
+      elements.questionInput.focus();
+    });
+    elements.promptGrid.append(btn);
+  }
+}
+
+function applyScopeSelection(company, year, docType) {
+  elements.companyFilter.value = company;
+  elements.yearFilter.value = year;
+  elements.documentFilter.value = docType;
+  syncCompanyPicker();
+  syncDocSeg();
+  const chat = currentChat();
+  if (!chat) return;
+  chat.filters = readFilters();
+  chat.scope = emptyScope();
+  chat.pending_clarification = null;
+  chat.updatedAt = new Date().toISOString();
+  saveHistory();
+}
+
 function populateIndexFilters(desired = null) {
   if (!state.catalogue) return;
   const indexItems = state.catalogue.indexes.map((item) => ({
@@ -361,6 +680,7 @@ function populateIndexFilters(desired = null) {
   const indexValue = desired?.index_version || elements.indexFilter.value || state.catalogue.default_index;
   setOptions(elements.indexFilter, indexItems, indexValue);
   elements.indexFilter.disabled = false;
+  elements.indexRow.hidden = indexItems.length <= 1;
 
   const index = selectedIndex();
   if (!index) return;
@@ -380,7 +700,7 @@ function populateIndexFilters(desired = null) {
     elements.yearFilter,
     [
       { value: "", label: "All years" },
-      ...index.fiscal_years.map((year) => ({ value: year, label: year })),
+      ...index.fiscal_years.map((year) => ({ value: year, label: `FY${year}` })),
     ],
     desired?.fiscal_year || "",
   );
@@ -399,6 +719,8 @@ function populateIndexFilters(desired = null) {
   elements.companyPickerButton.disabled = false;
   elements.yearFilter.disabled = false;
   elements.documentFilter.disabled = false;
+  syncDocSeg();
+  renderCorpusPanel(index);
 }
 
 function readFilters() {
@@ -416,25 +738,36 @@ function handleFilterChange(event) {
     populateIndexFilters({ index_version: elements.indexFilter.value });
   }
   if (event.target === elements.companyFilter) syncCompanyPicker();
+  if (event.target === elements.documentFilter) syncDocSeg();
   const chat = currentChat();
   if (!chat) return;
   chat.filters = readFilters();
   chat.scope = emptyScope();
   chat.pending_clarification = null;
   chat.updatedAt = new Date().toISOString();
-  updateScopeDisplay(chat.scope);
   saveHistory();
+}
+
+function chatHistoryMeta(chat) {
+  const parts = [];
+  if (chat.scope?.tickers?.length) parts.push(chat.scope.tickers.join("/"));
+  else if (chat.filters?.company) parts.push(chat.filters.company);
+  const srcMsg = latestAssistantWithSources(chat);
+  if (srcMsg) parts.push(`${srcMsg.sources.length} src`);
+  else if (!chat.messages.length) parts.push("Empty desk");
+  return parts.join(" · ");
 }
 
 function renderHistory() {
   elements.historyList.replaceChildren();
   const query = elements.historySearch.value.trim().toLocaleLowerCase();
   const visibleChats = state.chats.filter((chat) => chat.title.toLocaleLowerCase().includes(query));
+  elements.historyCount.textContent = String(visibleChats.length);
 
   if (!visibleChats.length) {
     const empty = document.createElement("li");
     empty.className = "history-empty";
-    empty.textContent = "No matching conversations";
+    empty.textContent = "No matching analyses";
     elements.historyList.append(empty);
     return;
   }
@@ -450,6 +783,13 @@ function renderHistory() {
     const title = document.createElement("strong");
     title.textContent = chat.title;
     selectButton.append(title);
+    const metaText = chatHistoryMeta(chat);
+    if (metaText) {
+      const meta = document.createElement("span");
+      meta.className = "history-meta";
+      meta.textContent = metaText;
+      selectButton.append(meta);
+    }
     selectButton.addEventListener("click", () => activateChat(chat.id));
 
     const actions = document.createElement("div");
@@ -458,10 +798,14 @@ function renderHistory() {
     const menuButton = document.createElement("button");
     menuButton.type = "button";
     menuButton.className = "history-action";
-    menuButton.textContent = "\u22ee";
     menuButton.setAttribute("aria-label", `Conversation actions: ${chat.title}`);
     menuButton.setAttribute("aria-haspopup", "menu");
     menuButton.setAttribute("aria-expanded", "false");
+    menuButton.append(createSvg(14, 14, "0 0 16 16", [
+      { tag: "circle", cx: 8, cy: 3.5, r: 1.2, fill: "currentColor" },
+      { tag: "circle", cx: 8, cy: 8, r: 1.2, fill: "currentColor" },
+      { tag: "circle", cx: 8, cy: 12.5, r: 1.2, fill: "currentColor" },
+    ]));
 
     const menu = document.createElement("div");
     menu.className = "history-menu";
@@ -534,7 +878,7 @@ function startRenameChat(chatId, item) {
       chat.title = title;
       chat.updatedAt = new Date().toISOString();
       saveHistory();
-      renderConversation();
+      if (chat.id === state.activeChatId) updateHeader(chat);
     } else {
       input.remove();
     }
@@ -562,6 +906,7 @@ function activateChat(chatId) {
   const chat = state.chats.find((item) => item.id === chatId);
   if (!chat) return;
   clearRetryState();
+  closeEvidenceDrawer({ restoreFocus: false });
   state.activeChatId = chat.id;
   if (state.catalogue) populateIndexFilters(chat.filters);
   renderConversation();
@@ -572,6 +917,7 @@ function activateChat(chatId) {
 function createNewChat() {
   if (state.busy) abortRequest();
   clearRetryState();
+  closeEvidenceDrawer({ restoreFocus: false });
   elements.historySearch.value = "";
   const chat = newChatRecord(state.catalogue ? defaultFilters() : null);
   state.chats.unshift(chat);
@@ -595,13 +941,13 @@ function deleteChat(chatId) {
     return;
   }
   saveHistory();
-  renderHistory();
 }
 
 function clearHistory() {
   if (!window.confirm("Clear all locally saved FinRAG conversations?")) return;
   if (state.busy) abortRequest();
   clearRetryState();
+  closeEvidenceDrawer({ restoreFocus: false });
   elements.historySearch.value = "";
   const chat = newChatRecord();
   state.chats = [chat];
@@ -611,13 +957,56 @@ function clearHistory() {
   renderConversation();
 }
 
-function updateScopeDisplay(scope) {
-  const complete = Boolean(scope?.complete || (scope?.tickers?.length && scope?.years?.length));
-  const label = scope?.label || "Scope not established";
-  const scopeLabel = elements.activeScope.querySelector("span:last-child");
-  scopeLabel.textContent = complete ? label : "Scope not established";
-  elements.activeScope.classList.toggle("established", complete);
-  elements.scopeStatus.textContent = complete ? "Active" : "Ready";
+function mountComposer(inEmptyDesk) {
+  if (inEmptyDesk) {
+    elements.emptyComposerSlot.append(elements.composerForm);
+    elements.bottomComposerSlot.hidden = true;
+  } else {
+    elements.bottomComposerContainer.prepend(elements.composerForm);
+    elements.bottomComposerSlot.hidden = false;
+  }
+  requestAnimationFrame(moveSegThumb);
+}
+
+function updateHeader(chat) {
+  const hasMessages = Boolean(chat?.messages?.length);
+  if (!hasMessages) {
+    elements.crumbSection.hidden = true;
+    elements.crumbSep.hidden = true;
+    elements.conversationTitle.textContent = "New analysis";
+  } else {
+    const tickers = chat.scope?.tickers?.length
+      ? chat.scope.tickers.join(", ")
+      : (chat.filters?.company || "");
+    if (tickers) {
+      elements.crumbSection.textContent = tickers;
+      elements.crumbSection.hidden = false;
+      elements.crumbSep.hidden = false;
+    } else {
+      elements.crumbSection.hidden = true;
+      elements.crumbSep.hidden = true;
+    }
+    elements.conversationTitle.textContent = chat.title || "Financial analysis";
+  }
+
+  const sourceMsg = latestAssistantWithSources(chat);
+  const sourceCount = sourceMsg ? sourceMsg.sources.length : 0;
+  elements.evidenceCount.textContent = String(sourceCount);
+  elements.evidenceToggleButton.disabled = sourceCount === 0;
+  elements.evidenceToggleButton.title = sourceCount
+    ? `Toggle Evidence Inspector (${sourceCount} retrieved)`
+    : "No sources retrieved yet";
+  elements.railSourcesButton.disabled = sourceCount === 0;
+  elements.railSourcesButton.title = sourceCount
+    ? `Toggle Evidence Inspector (${sourceCount})`
+    : "No sources retrieved yet";
+
+  const traceMsg = latestAssistantWithTrace(chat);
+  elements.traceTopButton.hidden = !traceMsg;
+  elements.traceTopButton.disabled = !traceMsg;
+  elements.traceTopButton.title = traceMsg
+    ? "Inspect safe workflow trace"
+    : "Enable Diagnostics to capture trace";
 }
 
 function renderConversation() {
@@ -626,12 +1015,13 @@ function renderConversation() {
   elements.messages.replaceChildren();
   const hasMessages = chat.messages.length > 0;
   elements.welcomePanel.hidden = hasMessages;
-  elements.conversationTitle.textContent = "Financial research workspace";
-  updateScopeDisplay(chat.scope);
+  mountComposer(!hasMessages);
+  updateHeader(chat);
 
   for (const message of chat.messages) {
     elements.messages.append(renderMessage(message));
   }
+  syncActiveCitationHighlights();
   requestAnimationFrame(() => {
     elements.chatScroll.scrollTop = elements.chatScroll.scrollHeight;
   });
@@ -646,10 +1036,7 @@ function answerPresentation(value, sources) {
     if (availableIds.has(sourceId) && !citedIds.includes(sourceId)) citedIds.push(sourceId);
   }
 
-  const withoutAppendix = original.replace(
-    /\n{2,}\*\*Sources\*\*\s*\n[\s\S]*$/i,
-    "",
-  );
+  const withoutAppendix = original.replace(/\n{2,}\*\*Sources\*\*\s*\n[\s\S]*$/i, "");
   const displayText = withoutAppendix.replace(/^\s*```(?:markdown|md)\s*\n([\s\S]*?)\n```\s*$/i, "$1")
     .split(/\r?\n/)
     .filter((line) => !/^\s*(?:source|sources|citation|citations)\s*:\s*(?:\[S\d+\]\s*)+\.?\s*$/i.test(line))
@@ -666,8 +1053,9 @@ function createCitationChip(sourceId, sources) {
   citation.type = "button";
   citation.className = "citation-chip";
   const source = sources.find((item) => String(item.id).toUpperCase() === sourceId.toUpperCase());
+  citation.dataset.sourceId = sourceId.toUpperCase();
   citation.textContent = source?.display_id || sourceId;
-  citation.setAttribute("aria-label", `Open evidence ${source?.display_id || sourceId}`);
+  citation.setAttribute("aria-label", `Inspect evidence ${source?.display_id || sourceId}`);
   citation.addEventListener("click", () => openEvidence(sources, sourceId));
   return citation;
 }
@@ -693,7 +1081,7 @@ function renderMetrics(metrics) {
   latency.textContent = formatLatency(metrics.client_latency_ms ?? metrics.latency_ms);
   latency.title = metrics.client_latency_ms === null
     ? "Server request time, including queue wait."
-    : `Browser request time, including connection, transfer and stream parsing. Server: ${formatLatency(metrics.latency_ms)}.`;
+    : `Browser request time, including transfer and stream parsing. Server: ${formatLatency(metrics.latency_ms)}.`;
 
   const tokens = document.createElement("span");
   tokens.textContent = `${metrics.total_tokens.toLocaleString()} LLM tokens`;
@@ -707,7 +1095,8 @@ function renderMetrics(metrics) {
 
   const cost = document.createElement("span");
   cost.textContent = metrics.total_token_cost_usd === null && metrics.estimated_cost_usd !== null
-    ? `LLM ${formatEstimatedCost(metrics.estimated_cost_usd)}` : formatEstimatedCost(metrics.total_token_cost_usd);
+    ? `LLM ${formatEstimatedCost(metrics.estimated_cost_usd)}`
+    : formatEstimatedCost(metrics.total_token_cost_usd);
   cost.title = metrics.total_token_cost_usd === null
     ? "Total token cost is incomplete because some rates or usage are unavailable."
     : `Estimated chat and embedding token cost. Chat: ${formatEstimatedCost(metrics.estimated_cost_usd)}; embeddings: ${formatEstimatedCost(metrics.embedding_cost_usd)}. Provider billing is authoritative.`;
@@ -721,20 +1110,24 @@ function renderMessage(message) {
   article.className = `message ${message.role}`;
 
   if (message.role === "user") {
-    const body = document.createElement("div");
+    const eyebrow = document.createElement("div");
+    eyebrow.className = "query-eyebrow";
+    const label = document.createElement("span");
+    label.textContent = "Analysis prompt";
+    eyebrow.append(label);
+    const body = document.createElement("p");
     body.className = "message-body";
     body.textContent = message.content;
-    article.append(body);
+    article.append(eyebrow, body);
     return article;
   }
 
   const heading = document.createElement("div");
   heading.className = "message-heading";
-  const label = document.createElement("span");
-  label.className = "assistant-label";
-  label.textContent = "FinRAG";
+  const headingLeft = document.createElement("div");
+  headingLeft.className = "message-heading-left";
+
   const decision = document.createElement("span");
-  decision.className = "decision-badge";
   const decisionLabels = {
     answered: "Cited answer",
     clarify: "Needs details",
@@ -745,12 +1138,15 @@ function renderMessage(message) {
     out_of_scope: "Outside collection",
     error: "Could not complete",
   };
+  const warnDecisions = new Set(["clarify", "insufficient_evidence", "scope_conflict", "out_of_scope", "data_unavailable"]);
+  const errorDecisions = new Set(["validation_failed", "error"]);
+  decision.className = `decision-badge${warnDecisions.has(message.decision) ? " is-warn" : ""}${errorDecisions.has(message.decision) ? " is-error" : ""}`;
   decision.textContent = decisionLabels[message.decision]
     || String(message.decision || "Response").replaceAll("_", " ");
-  heading.append(label, decision);
+  headingLeft.append(decision);
+  heading.append(headingLeft);
+  if (message.metrics) heading.append(renderMetrics(message.metrics));
   article.append(heading);
-
-  if (message.metrics) article.append(renderMetrics(message.metrics));
 
   if (message.inherited_fields?.length) {
     const note = document.createElement("p");
@@ -759,51 +1155,86 @@ function renderMessage(message) {
     article.append(note);
   }
 
-  const sources = (message.sources || []).map((source, index) => ({
-    ...source, display_id: source.internal_id ? source.id : `S${index + 1}`,
-  }));
+  const sources = normalizeSources(message.sources);
   if (message.decision === "answered" && !message.answer_format) {
     const note = document.createElement("p");
     note.className = "scope-note";
     note.textContent = "Earlier answer format. Restart FinRAG and ask again to use the updated layout.";
     article.append(note);
   }
+
   const presentation = answerPresentation(message.content, sources);
   article.append(renderMarkdown(presentation.displayText, sources));
 
-  if (!presentation.hasVisibleCitations && presentation.citedIds.length) {
-    const citations = document.createElement("div");
-    citations.className = "message-citations";
-    const citationsLabel = document.createElement("span");
-    citationsLabel.textContent = "Cited evidence";
-    citations.append(citationsLabel);
-    for (const sourceId of presentation.citedIds) {
-      citations.append(createCitationChip(sourceId, sources));
+  // Horizontal Source Rail (quick verification entry without blocking modal)
+  if (sources.length) {
+    const rail = document.createElement("div");
+    rail.className = "source-rail";
+    const railLabel = document.createElement("span");
+    railLabel.className = "source-rail-label";
+    railLabel.textContent = presentation.citedIds.length ? "Sources" : "Retrieved";
+    rail.append(railLabel);
+
+    const orderedIds = presentation.citedIds.length
+      ? presentation.citedIds
+      : sources.slice(0, 6).map((source) => String(source.id).toUpperCase());
+
+    for (const sourceId of orderedIds.slice(0, 8)) {
+      const source = sources.find((item) => String(item.id).toUpperCase() === sourceId);
+      if (!source) continue;
+      const badgeInfo = docTypeBadgeInfo(source.doc_type);
+      const pill = document.createElement("button");
+      pill.type = "button";
+      pill.className = "source-pill";
+      pill.dataset.sourceId = sourceId;
+      const idSpan = document.createElement("span");
+      idSpan.className = "source-pill-id";
+      idSpan.textContent = source.display_id;
+      const badge = document.createElement("span");
+      badge.className = `doc-badge ${badgeInfo.cls}`;
+      badge.textContent = badgeInfo.label;
+      const meta = document.createElement("span");
+      meta.textContent = [source.ticker, source.fiscal_year].filter(Boolean).join(" ") || "Document";
+      pill.append(idSpan, badge, meta);
+      pill.addEventListener("click", () => openEvidence(sources, sourceId));
+      rail.append(pill);
     }
-    article.append(citations);
+    article.append(rail);
   }
 
-  if (sources.length || message.trace) {
-    const actions = document.createElement("div");
-    actions.className = "message-actions";
-    if (sources.length) {
-      const evidenceButton = document.createElement("button");
-      evidenceButton.type = "button";
-      evidenceButton.className = "source-action";
-      evidenceButton.textContent = `View sources (${presentation.citedIds.length} cited, ${sources.length} retrieved)`;
-      evidenceButton.addEventListener("click", () => openEvidence(sources));
-      actions.append(evidenceButton);
-    }
-    if (message.trace) {
-      const traceButton = document.createElement("button");
-      traceButton.type = "button";
-      traceButton.className = "source-action";
-      traceButton.textContent = "View workflow trace";
-      traceButton.addEventListener("click", () => openTrace(message.trace));
-      actions.append(traceButton);
-    }
-    article.append(actions);
+  // Action bar
+  const actions = document.createElement("div");
+  actions.className = "message-actions";
+  const copyMdButton = document.createElement("button");
+  copyMdButton.type = "button";
+  copyMdButton.className = "toolbar-button";
+  copyMdButton.append(
+    createSvg(12, 12, "0 0 16 16", [
+      { tag: "rect", x: 5.2, y: 5.2, width: 8.3, height: 8.3, rx: 1.2, stroke: "currentColor", "stroke-width": 1.4 },
+      { d: "M10.5 5.2V3.7c0-.7-.5-1.2-1.2-1.2H3.7c-.7 0-1.2.5-1.2 1.2v5.6c0 .7.5 1.2 1.2 1.2h1.5", stroke: "currentColor", "stroke-width": 1.4 },
+    ]),
+    document.createTextNode("Copy Markdown"),
+  );
+  copyMdButton.addEventListener("click", () => copyText(presentation.displayText, "Markdown"));
+  actions.append(copyMdButton);
+
+  if (sources.length) {
+    const inspectButton = document.createElement("button");
+    inspectButton.type = "button";
+    inspectButton.className = "toolbar-button";
+    inspectButton.textContent = `Inspect sources (${presentation.citedIds.length} cited, ${sources.length} retrieved)`;
+    inspectButton.addEventListener("click", () => openEvidence(sources));
+    actions.append(inspectButton);
   }
+  if (message.trace) {
+    const traceButton = document.createElement("button");
+    traceButton.type = "button";
+    traceButton.className = "toolbar-button";
+    traceButton.textContent = "Trace";
+    traceButton.addEventListener("click", () => openTrace(message.trace));
+    actions.append(traceButton);
+  }
+  article.append(actions);
   return article;
 }
 
@@ -888,6 +1319,22 @@ function startsBlock(lines, index) {
     || (/^\s*\|/.test(line) && isTableSeparator(lines[index + 1]));
 }
 
+function isNumericCell(value) {
+  const cleaned = unescapeDisplayText(value).replace(/\[(S\d+)\]/gi, "").trim();
+  if (!cleaned || cleaned === "—" || cleaned === "-" || cleaned.toLowerCase() === "n/a") return false;
+  return /^[+\-\u2212($]*\d[\d,.\s%$€£¥)bpsx]*$/i.test(cleaned);
+}
+
+function csvCell(value) {
+  const text = unescapeDisplayText(value).replace(/\*\*/g, "").trim();
+  return /[",\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+}
+
+function tableToCsv(headers, rows) {
+  const all = [headers, ...rows];
+  return all.map((row) => row.map(csvCell).join(",")).join("\n");
+}
+
 function renderMarkdown(value, sources) {
   const container = document.createElement("div");
   container.className = "markdown-body";
@@ -937,6 +1384,33 @@ function renderMarkdown(value, sources) {
         rows.push(cells);
         index += 1;
       }
+
+      const numericCols = headerCells.map((_, colIdx) => {
+        const vals = rows.map((row) => row[colIdx] || "").filter((v) => v.trim() && v.trim() !== "—");
+        return vals.length > 0 && vals.filter(isNumericCell).length >= Math.ceil(vals.length * 0.6);
+      });
+
+      const card = document.createElement("div");
+      card.className = "table-card";
+
+      const toolbar = document.createElement("div");
+      toolbar.className = "table-toolbar";
+      const toolbarLabel = document.createElement("span");
+      toolbarLabel.className = "table-toolbar-label";
+      toolbarLabel.textContent = `${rows.length} row${rows.length === 1 ? "" : "s"}`;
+      const csvButton = document.createElement("button");
+      csvButton.type = "button";
+      csvButton.className = "table-copy-btn";
+      csvButton.append(
+        createSvg(12, 12, "0 0 16 16", [
+          { tag: "rect", x: 5.2, y: 5.2, width: 8.3, height: 8.3, rx: 1.2, stroke: "currentColor", "stroke-width": 1.4 },
+          { d: "M10.5 5.2V3.7c0-.7-.5-1.2-1.2-1.2H3.7c-.7 0-1.2.5-1.2 1.2v5.6c0 .7.5 1.2 1.2 1.2h1.5", stroke: "currentColor", "stroke-width": 1.4 },
+        ]),
+        document.createTextNode("Copy CSV"),
+      );
+      csvButton.addEventListener("click", () => copyText(tableToCsv(headerCells, rows), "CSV"));
+      toolbar.append(toolbarLabel, csvButton);
+
       const wrapper = document.createElement("div");
       wrapper.className = "table-scroll";
       wrapper.tabIndex = 0;
@@ -945,26 +1419,29 @@ function renderMarkdown(value, sources) {
       const table = document.createElement("table");
       const thead = document.createElement("thead");
       const headerRow = document.createElement("tr");
-      for (const cellValue of headerCells) {
+      headerCells.forEach((cellValue, colIdx) => {
         const cell = document.createElement("th");
         cell.scope = "col";
+        if (numericCols[colIdx]) cell.className = "is-numeric";
         appendInline(cell, cellValue, sources);
         headerRow.append(cell);
-      }
+      });
       thead.append(headerRow);
       const tbody = document.createElement("tbody");
       for (const rowValues of rows) {
         const row = document.createElement("tr");
-        for (const cellValue of rowValues) {
+        rowValues.forEach((cellValue, colIdx) => {
           const cell = document.createElement("td");
+          if (numericCols[colIdx]) cell.className = "is-numeric";
           appendInline(cell, cellValue, sources);
           row.append(cell);
-        }
+        });
         tbody.append(row);
       }
       table.append(thead, tbody);
       wrapper.append(table);
-      container.append(wrapper);
+      card.append(toolbar, wrapper);
+      container.append(card);
       continue;
     }
 
@@ -980,9 +1457,6 @@ function renderMarkdown(value, sources) {
         appendInline(item, itemMatch[1], sources);
         list.append(item);
         index += 1;
-        // Markdown permits blank lines between list items. Keep them in one
-        // semantic list so repeated model-authored markers such as `1.` are
-        // displayed as 1, 2, 3 instead of restarting at 1 each time.
         let nextItem = index;
         while (nextItem < lines.length && !lines[nextItem].trim()) nextItem += 1;
         if (nextItem < lines.length && pattern.test(lines[nextItem])) {
@@ -1018,52 +1492,176 @@ function renderMarkdown(value, sources) {
   return container;
 }
 
+/* =========================================================================
+   EVIDENCE INSPECTOR DRAWER (ON-DEMAND, RESIZABLE, BOTTOM SHEET ON MOBILE)
+   ========================================================================= */
+
 function sourceTitle(source) {
-  const docType = source.doc_type === "10K" ? "10-K" : (source.doc_type || "Document");
+  const docType = source.doc_type === "10K" ? "10-K" : (source.doc_type === "TRANSCRIPT" ? "Transcript" : (source.doc_type || "Document"));
   return `${source.display_id || source.id} · ${source.ticker || "Unknown"} ${source.fiscal_year || ""} ${docType}`.trim();
 }
 
-function openEvidence(sources, targetId = null) {
-  elements.evidenceList.replaceChildren();
+function syncActiveCitationHighlights() {
+  const activeId = state.drawerOpen && state.activeSourceId ? state.activeSourceId.toUpperCase() : "";
+  for (const el of elements.messages.querySelectorAll(".citation-chip, .source-pill")) {
+    el.classList.toggle("is-active", Boolean(activeId && el.dataset.sourceId === activeId));
+  }
+}
+
+function renderEvidenceDrawer() {
+  const sources = state.drawerSources;
+  elements.evidenceTabs.replaceChildren();
+  elements.evidenceBody.replaceChildren();
+
   if (!sources.length) {
+    elements.evidenceCounter.textContent = "0 / 0";
+    elements.evidenceDocBadge.hidden = true;
+    elements.copyExcerptButton.disabled = true;
+    elements.evidencePrevButton.disabled = true;
+    elements.evidenceNextButton.disabled = true;
     const empty = document.createElement("p");
     empty.className = "empty-dialog";
     empty.textContent = "No evidence sources were returned for this response.";
-    elements.evidenceList.append(empty);
+    elements.evidenceBody.append(empty);
+    return;
   }
-  let targetCard = null;
-  for (const source of sources) {
-    const card = document.createElement("article");
-    card.className = "evidence-card";
-    card.dataset.sourceId = String(source.id);
-    if (targetId && String(source.id).toUpperCase() === targetId.toUpperCase()) {
-      card.classList.add("highlighted");
-      targetCard = card;
-    }
-    const title = document.createElement("h3");
-    title.textContent = sourceTitle(source);
-    const metadata = document.createElement("div");
-    metadata.className = "source-metadata";
-    const values = [
-      source.section,
-      source.pdf_page && source.pdf_page !== "not available" ? `Page ${source.pdf_page}` : null,
-      source.call_date ? `Call ${source.call_date}` : null,
-      source.fiscal_period,
-      source.speaker ? `${source.speaker}${source.speaker_role ? ` · ${source.speaker_role}` : ""}` : null,
-      source.source,
-    ].filter(Boolean);
-    for (const value of values) {
-      const chip = document.createElement("span");
-      chip.textContent = String(value);
-      metadata.append(chip);
-    }
-    const evidence = document.createElement("pre");
-    evidence.textContent = String(source.evidence_text || "Evidence text unavailable.");
-    card.append(title, metadata, evidence);
-    elements.evidenceList.append(card);
+
+  let activeIdx = sources.findIndex((s) => String(s.id).toUpperCase() === String(state.activeSourceId || "").toUpperCase());
+  if (activeIdx < 0) {
+    activeIdx = 0;
+    state.activeSourceId = String(sources[0].id).toUpperCase();
   }
-  if (!elements.evidenceDialog.open) elements.evidenceDialog.showModal();
-  if (targetCard) requestAnimationFrame(() => targetCard.scrollIntoView({ block: "start" }));
+  const source = sources[activeIdx];
+  const badgeInfo = docTypeBadgeInfo(source.doc_type);
+
+  elements.evidenceCounter.textContent = `${activeIdx + 1} / ${sources.length}`;
+  elements.evidenceDocBadge.textContent = badgeInfo.label;
+  elements.evidenceDocBadge.className = `doc-badge ${badgeInfo.cls}`;
+  elements.evidenceDocBadge.hidden = false;
+  elements.copyExcerptButton.disabled = !source.evidence_text;
+  elements.evidencePrevButton.disabled = sources.length <= 1;
+  elements.evidenceNextButton.disabled = sources.length <= 1;
+
+  sources.forEach((item, index) => {
+    const tab = document.createElement("button");
+    tab.type = "button";
+    tab.className = `drawer-tab${index === activeIdx ? " is-active" : ""}`;
+    tab.setAttribute("role", "tab");
+    tab.setAttribute("aria-selected", String(index === activeIdx));
+    tab.textContent = item.display_id || item.id;
+    tab.addEventListener("click", () => {
+      state.activeSourceId = String(item.id).toUpperCase();
+      renderEvidenceDrawer();
+      syncActiveCitationHighlights();
+    });
+    elements.evidenceTabs.append(tab);
+  });
+
+  const detail = document.createElement("div");
+  detail.className = "evidence-detail";
+
+  const title = document.createElement("h3");
+  title.className = "evidence-title";
+  title.textContent = sourceTitle(source);
+
+  const metadata = document.createElement("div");
+  metadata.className = "source-metadata";
+  const values = [
+    source.section,
+    source.pdf_page && source.pdf_page !== "not available" ? `Page ${source.pdf_page}` : null,
+    source.call_date ? `Call ${source.call_date}` : null,
+    source.fiscal_period,
+    source.speaker ? `${source.speaker}${source.speaker_role ? ` · ${source.speaker_role}` : ""}` : null,
+    source.source,
+  ].filter(Boolean);
+  for (const value of values) {
+    const chip = document.createElement("span");
+    chip.textContent = String(value);
+    metadata.append(chip);
+  }
+
+  const excerpt = document.createElement("pre");
+  excerpt.className = "evidence-excerpt";
+  excerpt.textContent = String(source.evidence_text || "Evidence text unavailable.");
+
+  detail.append(title, metadata, excerpt);
+  elements.evidenceBody.append(detail);
+  elements.evidenceBody.scrollTop = 0;
+
+  const activeTab = elements.evidenceTabs.querySelector(".drawer-tab.is-active");
+  activeTab?.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+
+function openEvidence(sources, targetId = null) {
+  if (!sources?.length) {
+    showToast("No evidence sources available for this view.");
+    return;
+  }
+  state.drawerSources = sources;
+  state.activeSourceId = targetId
+    ? String(targetId).toUpperCase()
+    : String(sources[0].id).toUpperCase();
+
+  if (!state.drawerOpen) {
+    state.lastFocusBeforeDrawer = document.activeElement;
+    state.drawerOpen = true;
+    elements.evidenceDrawer.hidden = false;
+    elements.evidenceResizeHandle.hidden = false;
+    elements.evidenceScrim.hidden = false;
+    elements.evidenceDrawer.style.width = `${state.drawerWidth}px`;
+    elements.evidenceDrawer.style.flexBasis = `${state.drawerWidth}px`;
+    elements.evidenceToggleButton.setAttribute("aria-expanded", "true");
+
+    const width = window.innerWidth;
+    if (width > MOBILE_SIDEBAR_BREAKPOINT && width < AUTO_COLLAPSE_BREAKPOINT && !state.sidebarCollapsed) {
+      state.railAutoCollapsed = true;
+      setSidebarCollapsed(true, { persist: false });
+    }
+  }
+  renderEvidenceDrawer();
+  syncActiveCitationHighlights();
+  requestAnimationFrame(moveSegThumb);
+}
+
+function closeEvidenceDrawer({ restoreFocus = true } = {}) {
+  if (!state.drawerOpen) return;
+  state.drawerOpen = false;
+  elements.evidenceDrawer.hidden = true;
+  elements.evidenceResizeHandle.hidden = true;
+  elements.evidenceScrim.hidden = true;
+  elements.evidenceToggleButton.setAttribute("aria-expanded", "false");
+
+  if (state.railAutoCollapsed) {
+    state.railAutoCollapsed = false;
+    setSidebarCollapsed(false, { persist: false });
+  }
+  syncActiveCitationHighlights();
+  if (restoreFocus && state.lastFocusBeforeDrawer && typeof state.lastFocusBeforeDrawer.focus === "function") {
+    state.lastFocusBeforeDrawer.focus();
+  }
+  state.lastFocusBeforeDrawer = null;
+  requestAnimationFrame(moveSegThumb);
+}
+
+function toggleEvidenceForCurrentChat() {
+  if (state.drawerOpen) {
+    closeEvidenceDrawer();
+    return;
+  }
+  const msg = latestAssistantWithSources(currentChat());
+  if (!msg) return;
+  openEvidence(normalizeSources(msg.sources));
+}
+
+function stepEvidenceSource(delta) {
+  if (!state.drawerSources.length) return;
+  const idx = state.drawerSources.findIndex(
+    (s) => String(s.id).toUpperCase() === String(state.activeSourceId || "").toUpperCase(),
+  );
+  const next = (Math.max(0, idx) + delta + state.drawerSources.length) % state.drawerSources.length;
+  state.activeSourceId = String(state.drawerSources[next].id).toUpperCase();
+  renderEvidenceDrawer();
+  syncActiveCitationHighlights();
 }
 
 function openTrace(trace) {
@@ -1076,35 +1674,107 @@ function showToast(message, type = "info") {
   toast.className = `toast ${type}`;
   toast.textContent = message;
   elements.toastRegion.append(toast);
-  window.setTimeout(() => toast.remove(), 5_000);
+  window.setTimeout(() => toast.remove(), 4_000);
+}
+
+/* =========================================================================
+   LIVE SSE PIPELINE STEPPER
+   ========================================================================= */
+
+function renderStepper(activeKey) {
+  const activeIdx = Math.max(0, STAGE_SEQUENCE.findIndex((step) => step.key === activeKey));
+  elements.stepperList.replaceChildren();
+  STAGE_SEQUENCE.forEach((step, index) => {
+    const li = document.createElement("li");
+    const isDone = index < activeIdx;
+    const isActive = index === activeIdx;
+    li.className = `stepper-item${isDone ? " is-done" : ""}${isActive ? " is-active" : ""}`;
+
+    const indicator = document.createElement("span");
+    indicator.className = "step-indicator";
+    if (isDone) {
+      indicator.append(createSvg(14, 14, "0 0 16 16", [
+        { d: "M3.5 8.5 6.5 11.5 12.5 5", stroke: "currentColor", "stroke-width": 1.9, "stroke-linecap": "round", "stroke-linejoin": "round" },
+      ]));
+      indicator.firstChild.classList.add("check-draw");
+    } else if (isActive) {
+      const spinner = document.createElement("span");
+      spinner.className = "step-spinner";
+      indicator.append(spinner);
+    } else {
+      const dot = document.createElement("span");
+      dot.className = "step-dot";
+      indicator.append(dot);
+    }
+
+    const label = document.createElement("span");
+    label.textContent = step.label;
+    li.append(indicator, label);
+    elements.stepperList.append(li);
+  });
+}
+
+function stopStageTimer() {
+  if (state.stageTimerId) {
+    window.clearInterval(state.stageTimerId);
+    state.stageTimerId = null;
+  }
+}
+
+function startStageTimer() {
+  stopStageTimer();
+  state.stageStartedAt = performance.now();
+  elements.stageTimer.textContent = "0.0s";
+  state.stageTimerId = window.setInterval(() => {
+    const elapsed = (performance.now() - state.stageStartedAt) / 1000;
+    elements.stageTimer.textContent = `${elapsed.toFixed(1)}s`;
+  }, 100);
 }
 
 function setBusy(busy, stage = "Preparing analysis…") {
   state.busy = busy;
   elements.stageBar.hidden = !busy;
   elements.stageText.textContent = stage;
+  if (busy) {
+    state.stageKey = "request_validated";
+    renderStepper(state.stageKey);
+    startStageTimer();
+    requestAnimationFrame(() => {
+      elements.chatScroll.scrollTop = elements.chatScroll.scrollHeight;
+    });
+  } else {
+    stopStageTimer();
+  }
   elements.sendButton.disabled = busy || !elements.questionInput.value.trim() || !state.catalogue;
   elements.questionInput.disabled = busy;
   for (const select of [elements.indexFilter, elements.companyFilter, elements.yearFilter, elements.documentFilter]) {
     select.disabled = busy || !state.catalogue;
   }
   elements.companyPickerButton.disabled = busy || !state.catalogue;
+  syncDocSeg();
   if (busy) closeCompanyMenu();
 }
 
 function setStage(stage) {
   const labels = {
-    request_validated: "Request and scope controls validated",
-    finrag_pipeline: "Resolving scope and retrieving grounded evidence…",
-    response_ready: "Checking citations and preparing the response…",
+    request_validated: "Scope controls validated",
+    finrag_pipeline: "Retrieving grounded evidence…",
+    response_ready: "Verifying citations and preparing memo…",
   };
+  if (STAGE_SEQUENCE.some((item) => item.key === stage.stage)) {
+    state.stageKey = stage.stage;
+    renderStepper(stage.stage);
+  }
   elements.stageText.textContent = labels[stage.stage] || stage.message || "Processing…";
 }
 
 function autoResizeInput() {
-  elements.questionInput.style.height = "auto";
-  elements.questionInput.style.height = `${Math.min(elements.questionInput.scrollHeight, 150)}px`;
-  elements.sendButton.disabled = state.busy || !elements.questionInput.value.trim() || !state.catalogue;
+  const input = elements.questionInput;
+  input.style.height = "auto";
+  const next = Math.min(input.scrollHeight, 180);
+  input.style.height = `${Math.max(44, next)}px`;
+  input.style.overflowY = input.scrollHeight > 180 ? "auto" : "hidden";
+  elements.sendButton.disabled = state.busy || !input.value.trim() || !state.catalogue;
 }
 
 class ApiClientError extends Error {
@@ -1119,8 +1789,8 @@ async function httpError(response) {
   let payload = null;
   try {
     payload = await response.json();
-  } catch (_error) {
-    // The status code is still enough to return a safe browser message.
+  } catch {
+    // Status code is enough to build a safe message.
   }
   const error = payload?.error;
   const reference = error?.trace_id ? ` Reference: ${error.trace_id}.` : "";
@@ -1159,6 +1829,18 @@ async function streamChat(payload, signal) {
   let buffer = "";
   let finalResult = null;
 
+  const handleFrame = (frame) => {
+    if (!frame.trim() || frame.trimStart().startsWith(":")) return;
+    const parsed = parseEventFrame(frame);
+    if (parsed?.event === "stage") setStage(parsed.data);
+    if (parsed?.event === "result") finalResult = parsed.data;
+    if (parsed?.event === "error") {
+      const error = parsed.data?.error;
+      const reference = error?.trace_id ? ` Reference: ${error.trace_id}.` : "";
+      throw new ApiClientError(`${error?.message || "The stream failed."}${reference}`, error);
+    }
+  };
+
   while (true) {
     const { value, done } = await reader.read();
     buffer += decoder.decode(value || new Uint8Array(), { stream: !done });
@@ -1167,29 +1849,11 @@ async function streamChat(payload, signal) {
     while (boundary >= 0) {
       const frame = buffer.slice(0, boundary);
       buffer = buffer.slice(boundary + 2);
-      if (frame.trim() && !frame.trimStart().startsWith(":")) {
-        const parsed = parseEventFrame(frame);
-        if (parsed?.event === "stage") setStage(parsed.data);
-        if (parsed?.event === "result") finalResult = parsed.data;
-        if (parsed?.event === "error") {
-          const error = parsed.data?.error;
-          const reference = error?.trace_id ? ` Reference: ${error.trace_id}.` : "";
-          throw new ApiClientError(`${error?.message || "The stream failed."}${reference}`, error);
-        }
-      }
+      handleFrame(frame);
       boundary = buffer.indexOf("\n\n");
     }
     if (done) {
-      if (buffer.trim() && !buffer.trimStart().startsWith(":")) {
-        const parsed = parseEventFrame(buffer);
-        if (parsed?.event === "stage") setStage(parsed.data);
-        if (parsed?.event === "result") finalResult = parsed.data;
-        if (parsed?.event === "error") {
-          const error = parsed.data?.error;
-          const reference = error?.trace_id ? ` Reference: ${error.trace_id}.` : "";
-          throw new ApiClientError(`${error?.message || "The stream failed."}${reference}`, error);
-        }
-      }
+      handleFrame(buffer);
       break;
     }
   }
@@ -1254,7 +1918,7 @@ async function submitQuestion(question, { retry = false } = {}) {
 
   elements.retryBar.hidden = true;
   state.controller = new AbortController();
-  setBusy(true, "Connecting to the FinRAG pipeline…");
+  setBusy(true, "Connecting to FinRAG pipeline…");
   try {
     const result = await streamChat(payload, state.controller.signal);
     const targetChat = state.chats.find((item) => item.id === (state.lastAttempt?.chatId || chat.id));
@@ -1285,9 +1949,7 @@ async function submitQuestion(question, { retry = false } = {}) {
         && String(error.details?.message || "").includes("pending_clarification")
       ) {
         chat.pending_clarification = null;
-        if (state.lastAttempt?.payload) {
-          state.lastAttempt.payload.pending_clarification = null;
-        }
+        if (state.lastAttempt?.payload) state.lastAttempt.payload.pending_clarification = null;
         saveHistory();
       }
       showToast(error.message || "The request could not be completed.", "error");
@@ -1310,23 +1972,23 @@ function retryLastRequest() {
   submitQuestion(state.lastAttempt.question, { retry: true });
 }
 
+/* =========================================================================
+   THEME, SIDEBAR & COMMAND PALETTE
+   ========================================================================= */
+
 function applyTheme(theme) {
   const allowed = new Set(["system", "light", "dark"]);
   state.theme = allowed.has(theme) ? theme : "system";
   document.documentElement.dataset.theme = state.theme;
-  try {
-    localStorage.setItem(THEME_KEY, state.theme);
-  } catch {
-    // Storage may be unavailable in strict privacy contexts.
-  }
-  const themeDetails = {
-    system: { label: "System", icon: "\u263c" },
-    light: { label: "Light", icon: "\u2600" },
-    dark: { label: "Dark", icon: "\u263e" },
-  }[state.theme];
-  elements.themeIcon.textContent = themeDetails.icon;
-  elements.themeButton.setAttribute("aria-label", `${themeDetails.label} theme. Choose color theme`);
-  elements.themeButton.title = `${themeDetails.label} theme`;
+  safeStorageSet(THEME_KEY, state.theme);
+
+  elements.themeIconSystem.hidden = state.theme !== "system";
+  elements.themeIconLight.hidden = state.theme !== "light";
+  elements.themeIconDark.hidden = state.theme !== "dark";
+
+  const labels = { system: "System", light: "Paper Light", dark: "Graphite Dark" };
+  elements.themeButton.setAttribute("aria-label", `${labels[state.theme]} theme. Choose color theme`);
+  elements.themeButton.title = `${labels[state.theme]} theme`;
   for (const button of elements.themeChoices) {
     const active = button.dataset.themeChoice === state.theme;
     button.classList.toggle("active", active);
@@ -1347,15 +2009,18 @@ function toggleThemeMenu() {
   if (opening) elements.themeMenu.querySelector("button.active")?.focus();
 }
 
-function setSidebarCollapsed(collapsed) {
+function setSidebarCollapsed(collapsed, { persist = true } = {}) {
+  state.sidebarCollapsed = collapsed;
   elements.appShell.classList.toggle("sidebar-collapsed", collapsed);
   elements.collapseSidebar.setAttribute("aria-expanded", String(!collapsed));
-  elements.collapseSidebar.setAttribute("aria-label", collapsed ? "Expand sidebar" : "Collapse sidebar");
-  try {
-    localStorage.setItem(SIDEBAR_KEY, String(collapsed));
-  } catch {
-    // Storage may be unavailable in strict privacy contexts.
+  elements.expandSidebarButton.setAttribute("aria-expanded", String(collapsed));
+  elements.brandButton.title = collapsed ? "Expand sidebar" : "FinRAG";
+  elements.brandButton.setAttribute("aria-label", collapsed ? "Expand sidebar" : "FinRAG");
+  if (persist) {
+    state.railAutoCollapsed = false;
+    safeStorageSet(SIDEBAR_KEY, String(collapsed));
   }
+  requestAnimationFrame(moveSegThumb);
 }
 
 function openMobileSidebar() {
@@ -1367,6 +2032,106 @@ function closeMobileSidebar() {
   document.body.classList.remove("sidebar-open");
   elements.mobileMenuButton.setAttribute("aria-expanded", "false");
 }
+
+function buildPaletteCommands() {
+  const commands = [
+    { label: "New analysis", hint: "Reset", run: createNewChat },
+    { label: state.sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar", hint: "Layout", run: () => setSidebarCollapsed(!state.sidebarCollapsed) },
+  ];
+  const srcMsg = latestAssistantWithSources(currentChat());
+  if (srcMsg) {
+    commands.push({
+      label: state.drawerOpen ? "Close Evidence Inspector" : "Open Evidence Inspector",
+      hint: `${srcMsg.sources.length} src`,
+      run: toggleEvidenceForCurrentChat,
+    });
+  }
+  const traceMsg = latestAssistantWithTrace(currentChat());
+  if (traceMsg) {
+    commands.push({ label: "Inspect workflow trace", hint: "Diag", run: () => openTrace(traceMsg.trace) });
+  }
+  commands.push(
+    { label: "Theme: System", hint: "Theme", run: () => applyTheme("system") },
+    { label: "Theme: Paper Light", hint: "Theme", run: () => applyTheme("light") },
+    { label: "Theme: Graphite Dark", hint: "Theme", run: () => applyTheme("dark") },
+  );
+  const index = selectedIndex();
+  if (index) {
+    for (const company of index.companies) {
+      commands.push({
+        label: `Filter scope: ${company.ticker} (${company.name})`,
+        hint: "Scope",
+        run: () => {
+          applyScopeSelection(company.ticker, elements.yearFilter.value, elements.documentFilter.value);
+          showToast(`Scope set: ${company.ticker}`);
+        },
+      });
+    }
+  }
+  for (const chat of state.chats.slice(0, 6)) {
+    if (chat.id === state.activeChatId) continue;
+    commands.push({
+      label: `Open: ${chat.title}`,
+      hint: "History",
+      run: () => activateChat(chat.id),
+    });
+  }
+  return commands;
+}
+
+function renderPalette() {
+  const query = elements.paletteInput.value.trim().toLocaleLowerCase();
+  const matches = buildPaletteCommands().filter((cmd) => cmd.label.toLocaleLowerCase().includes(query));
+  state.paletteCommands = matches;
+  elements.paletteList.replaceChildren();
+  if (!matches.length) {
+    const empty = document.createElement("li");
+    empty.className = "empty-dialog";
+    empty.textContent = "No matching commands";
+    elements.paletteList.append(empty);
+    return;
+  }
+  state.paletteIndex = Math.max(0, Math.min(state.paletteIndex, matches.length - 1));
+  matches.forEach((cmd, index) => {
+    const li = document.createElement("li");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = `palette-item${index === state.paletteIndex ? " is-selected" : ""}`;
+    button.setAttribute("role", "option");
+    button.setAttribute("aria-selected", String(index === state.paletteIndex));
+    const label = document.createElement("span");
+    label.textContent = cmd.label;
+    const hint = document.createElement("span");
+    hint.className = "palette-hint";
+    hint.textContent = cmd.hint;
+    button.append(label, hint);
+    button.addEventListener("mouseenter", () => {
+      state.paletteIndex = index;
+      renderPalette();
+    });
+    button.addEventListener("click", () => {
+      elements.paletteDialog.close();
+      cmd.run();
+    });
+    li.append(button);
+    elements.paletteList.append(li);
+  });
+}
+
+function openPalette() {
+  closeCompanyMenu();
+  closeThemeMenu();
+  closeHistoryMenus();
+  elements.paletteInput.value = "";
+  state.paletteIndex = 0;
+  renderPalette();
+  if (!elements.paletteDialog.open) elements.paletteDialog.showModal();
+  elements.paletteInput.focus();
+}
+
+/* =========================================================================
+   SERVER BOOT & EVENT WIRING
+   ========================================================================= */
 
 async function loadServerState() {
   try {
@@ -1381,9 +2146,15 @@ async function loadServerState() {
       throw new ApiClientError("No indexes are available.");
     }
     state.catalogue = catalogue;
+    elements.healthDot.classList.remove("error");
     elements.healthDot.classList.add("ready");
-    elements.healthText.textContent = health.service_ready ? "Index ready" : "Starting";
-    elements.scopeStatus.textContent = "Ready";
+    elements.healthDotCompact.classList.remove("error");
+    elements.healthDotCompact.classList.add("ready");
+    elements.healthText.textContent = health.service_ready ? "Ready" : "Starting";
+    const statusTitle = health.service_ready
+      ? `Index ${catalogue.default_index} · Ready`
+      : `Index ${catalogue.default_index} · Starting`;
+    elements.sidebarFooter.title = statusTitle;
     elements.traceControl.hidden = !catalogue.trace_available;
 
     for (const chat of state.chats) {
@@ -1398,22 +2169,71 @@ async function loadServerState() {
     saveHistory();
     autoResizeInput();
   } catch (error) {
+    elements.healthDot.classList.remove("ready");
     elements.healthDot.classList.add("error");
-    elements.healthText.textContent = "Unavailable";
-    elements.scopeStatus.textContent = "Offline";
+    elements.healthDotCompact.classList.remove("ready");
+    elements.healthDotCompact.classList.add("error");
+    elements.healthText.textContent = "Offline";
+    elements.indexFooterLabel.textContent = "Unavailable";
+    elements.corpusDot.classList.remove("ready");
+    elements.corpusDot.classList.add("error");
+    elements.corpusSummary.textContent = "API unavailable";
+    elements.sidebarFooter.title = "FinRAG could not connect to the API";
     showToast(error.message || "FinRAG could not connect to the API.", "error");
   }
+}
+
+function setupDrawerResize() {
+  const handle = elements.evidenceResizeHandle;
+  let dragging = false;
+  let startX = 0;
+  let startWidth = state.drawerWidth;
+
+  const onMove = (event) => {
+    if (!dragging) return;
+    const maxWidth = Math.min(540, Math.floor(window.innerWidth * 0.48));
+    state.drawerWidth = Math.max(300, Math.min(maxWidth, startWidth + (startX - event.clientX)));
+    elements.evidenceDrawer.style.width = `${state.drawerWidth}px`;
+    elements.evidenceDrawer.style.flexBasis = `${state.drawerWidth}px`;
+  };
+
+  const stop = () => {
+    if (!dragging) return;
+    dragging = false;
+    handle.classList.remove("is-dragging");
+    window.removeEventListener("pointermove", onMove);
+    window.removeEventListener("pointerup", stop);
+    window.removeEventListener("pointercancel", stop);
+    requestAnimationFrame(moveSegThumb);
+  };
+
+  handle.addEventListener("pointerdown", (event) => {
+    if (!state.drawerOpen) return;
+    dragging = true;
+    startX = event.clientX;
+    startWidth = elements.evidenceDrawer.getBoundingClientRect().width;
+    handle.classList.add("is-dragging");
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", stop);
+    window.addEventListener("pointercancel", stop);
+  });
 }
 
 function bindEvents() {
   elements.newChatButton.addEventListener("click", createNewChat);
   elements.clearHistoryButton.addEventListener("click", clearHistory);
   elements.historySearch.addEventListener("input", renderHistory);
-  elements.collapseSidebar.addEventListener("click", () => {
-    setSidebarCollapsed(!elements.appShell.classList.contains("sidebar-collapsed"));
+  elements.collapseSidebar.addEventListener("click", () => setSidebarCollapsed(true));
+  elements.expandSidebarButton.addEventListener("click", () => setSidebarCollapsed(false));
+  elements.brandButton.addEventListener("click", () => {
+    if (state.sidebarCollapsed) setSidebarCollapsed(false);
   });
+  elements.railSearchButton.addEventListener("click", openPalette);
+  elements.railHistoryButton.addEventListener("click", () => setSidebarCollapsed(false));
+  elements.railSourcesButton.addEventListener("click", toggleEvidenceForCurrentChat);
   elements.mobileMenuButton.addEventListener("click", openMobileSidebar);
   elements.sidebarScrim.addEventListener("click", closeMobileSidebar);
+
   elements.themeButton.addEventListener("click", toggleThemeMenu);
   elements.themeMenu.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
@@ -1427,6 +2247,39 @@ function bindEvents() {
       closeThemeMenu({ restoreFocus: true });
     });
   }
+
+  elements.traceTopButton.addEventListener("click", () => {
+    const msg = latestAssistantWithTrace(currentChat());
+    if (msg?.trace) openTrace(msg.trace);
+  });
+  elements.evidenceToggleButton.addEventListener("click", toggleEvidenceForCurrentChat);
+  elements.evidencePrevButton.addEventListener("click", () => stepEvidenceSource(-1));
+  elements.evidenceNextButton.addEventListener("click", () => stepEvidenceSource(1));
+  elements.closeEvidenceButton.addEventListener("click", () => closeEvidenceDrawer());
+  elements.evidenceScrim.addEventListener("click", () => closeEvidenceDrawer());
+  elements.copyExcerptButton.addEventListener("click", () => {
+    const src = state.drawerSources.find(
+      (s) => String(s.id).toUpperCase() === String(state.activeSourceId || "").toUpperCase(),
+    );
+    if (src?.evidence_text) copyText(src.evidence_text, `${src.display_id || src.id} excerpt`);
+  });
+
+  elements.toggleMatrixButton.addEventListener("click", () => {
+    const hidden = elements.coverageMatrixWrap.hidden;
+    elements.coverageMatrixWrap.hidden = !hidden;
+    elements.toggleMatrixButton.setAttribute("aria-expanded", String(hidden));
+    elements.toggleMatrixButton.textContent = hidden ? "Hide matrix" : "Coverage matrix";
+  });
+
+  for (const button of elements.docSegButtons) {
+    button.addEventListener("click", () => {
+      if (button.disabled) return;
+      elements.documentFilter.value = button.dataset.docSeg;
+      syncDocSeg();
+      elements.documentFilter.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+  }
+
   elements.companyPickerButton.addEventListener("click", () => {
     if (elements.companyMenu.hidden) openCompanyMenu();
     else closeCompanyMenu();
@@ -1454,15 +2307,37 @@ function bindEvents() {
       closeCompanyMenu({ restoreFocus: event.key === "Escape" });
     }
   });
+
   elements.stopButton.addEventListener("click", abortRequest);
   elements.retryButton.addEventListener("click", retryLastRequest);
-  elements.closeEvidenceButton.addEventListener("click", () => elements.evidenceDialog.close());
   elements.closeTraceButton.addEventListener("click", () => elements.traceDialog.close());
-  for (const dialog of [elements.evidenceDialog, elements.traceDialog]) {
+  for (const dialog of [elements.traceDialog, elements.paletteDialog]) {
     dialog.addEventListener("click", (event) => {
       if (event.target === dialog) dialog.close();
     });
   }
+
+  elements.paletteInput.addEventListener("input", () => {
+    state.paletteIndex = 0;
+    renderPalette();
+  });
+  elements.paletteInput.addEventListener("keydown", (event) => {
+    if (!state.paletteCommands.length) return;
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      state.paletteIndex = (state.paletteIndex + 1) % state.paletteCommands.length;
+      renderPalette();
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      state.paletteIndex = (state.paletteIndex - 1 + state.paletteCommands.length) % state.paletteCommands.length;
+      renderPalette();
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      const chosen = state.paletteCommands[state.paletteIndex];
+      elements.paletteDialog.close();
+      chosen?.run();
+    }
+  });
 
   for (const select of [elements.indexFilter, elements.companyFilter, elements.yearFilter, elements.documentFilter]) {
     select.addEventListener("change", handleFilterChange);
@@ -1480,40 +2355,57 @@ function bindEvents() {
     submitQuestion(elements.questionInput.value);
   });
 
-  elements.promptGrid.addEventListener("click", (event) => {
-    const button = event.target.closest("button[data-prompt]");
-    if (!button || state.busy) return;
-    elements.questionInput.value = button.dataset.prompt;
-    autoResizeInput();
-    submitQuestion(button.dataset.prompt);
-  });
-
   document.addEventListener("keydown", (event) => {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+      event.preventDefault();
+      if (elements.paletteDialog.open) elements.paletteDialog.close();
+      else openPalette();
+      return;
+    }
     if (event.key === "Escape") {
+      if (elements.paletteDialog.open) return;
+      if (elements.traceDialog.open) return;
       closeMobileSidebar();
       closeCompanyMenu();
       closeThemeMenu();
       closeHistoryMenus();
+      if (state.drawerOpen) closeEvidenceDrawer();
+      return;
     }
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+    const tag = document.activeElement?.tagName;
+    if (
+      event.key === "/"
+      && !elements.paletteDialog.open
+      && !elements.traceDialog.open
+      && !["INPUT", "TEXTAREA", "SELECT"].includes(tag)
+    ) {
       event.preventDefault();
       elements.questionInput.focus();
     }
   });
+
   document.addEventListener("pointerdown", (event) => {
     if (!elements.companyPicker.contains(event.target)) closeCompanyMenu();
     if (!elements.themePicker.contains(event.target)) closeThemeMenu();
     if (!elements.historyList.contains(event.target)) closeHistoryMenus();
   });
+
+  window.addEventListener("resize", () => requestAnimationFrame(moveSegThumb));
+  if (typeof ResizeObserver === "function") {
+    new ResizeObserver(() => requestAnimationFrame(moveSegThumb)).observe(elements.appShell);
+  }
+
+  setupDrawerResize();
 }
 
 function initialize() {
   applyTheme(state.theme);
-  setSidebarCollapsed(safeStorageGet(SIDEBAR_KEY) === "true");
+  setSidebarCollapsed(state.sidebarCollapsed, { persist: false });
   loadHistory();
   bindEvents();
   renderHistory();
   renderConversation();
+  autoResizeInput();
   loadServerState();
 }
 
