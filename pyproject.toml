@@ -1,0 +1,23 @@
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+src = ["finrag"]
+exclude = [
+    ".git",
+    ".venv",
+    "finrag/.venv",
+    "finrag/.test-temp",
+    "finrag/Data",
+    "finrag/data",
+    "finrag/evals/results",
+    "finrag/fine_tuning/work",
+    "finrag/fine_tuning/notebooks",
+    "docs/archive",
+]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = [
+    # Allow existing dense financial/prompt strings while modules are refactored incrementally.
+    "E501",
+]

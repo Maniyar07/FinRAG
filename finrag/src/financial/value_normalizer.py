@@ -13,16 +13,16 @@ NUMBER_RE = re.compile(r"[-+]?(?:\d+(?:\.\d+)?|\.\d+)")
 TAG_RE = re.compile(r"<[^>]+>")
 NULL_VALUES = {"", "-", "--", "—", "–", "n/a", "na", "nm", "not meaningful"}
 SCALE_ALIASES = {
+    "billion": "billions",
+    "billions": "billions",
+    "million": "millions",
+    "millions": "millions",
+    "thousand": "thousands",
+    "thousands": "thousands",
     "one": "ones",
     "ones": "ones",
     "unit": "ones",
     "units": "ones",
-    "thousand": "thousands",
-    "thousands": "thousands",
-    "million": "millions",
-    "millions": "millions",
-    "billion": "billions",
-    "billions": "billions",
 }
 SCALE_MULTIPLIERS = {
     "ones": Decimal("1"),
@@ -39,7 +39,7 @@ class ValueNormalizationError(ValueError):
 
 def _clean(value: object) -> str:
     text = html.unescape(TAG_RE.sub("", str(value)))
-    return " ".join(text.replace("\u00a0", " ").split()).strip()
+    return " ".join(text.replace("\u00a0", " ").replace("\u2212", "-").split()).strip()
 
 
 def _recognized_scale(value: str) -> str | None:
@@ -68,7 +68,7 @@ def _presented_currency(text: str) -> str | None:
 
 
 def _currency_from(candidate: CandidateFinancialFact, text: str) -> str | None:
-    declared = candidate.currency.upper() if candidate.currency else None
+    declared = candidate.currency.upper() if candidate.currency else _presented_currency(candidate.unit or "")
     presented = _presented_currency(text)
     if declared and presented and declared != presented:
         raise ValueNormalizationError("declared currency conflicts with the presented value")
@@ -88,7 +88,7 @@ def _value_type(candidate: CandidateFinancialFact, text: str, currency: str | No
         return ValueType.RATIO
     if currency:
         return ValueType.CURRENCY
-    if "count" in hint or "shares" in hint:
+    if "count" in hint or "shares" in hint or re.search(r"\bunits?\b", hint):
         return ValueType.COUNT
     return ValueType.NUMBER
 
@@ -96,10 +96,17 @@ def _value_type(candidate: CandidateFinancialFact, text: str, currency: str | No
 class FinancialValueNormalizer:
     """Convert one presented value into an exact Decimal and canonical base value."""
 
-    def normalize(self, candidate: CandidateFinancialFact) -> NormalizedFinancialValue:
+    def normalize(
+        self, candidate: CandidateFinancialFact, *, prefer_presented_scale: bool = False,
+    ) -> NormalizedFinancialValue:
         raw = _clean(candidate.raw_value)
         if raw.casefold() in NULL_VALUES:
             raise ValueNormalizationError("value is blank or not numerically meaningful")
+
+        # Evidence validation may reconcile model metadata with an explicit scale
+        # copied from the source. A bare table cell still needs declared metadata.
+        if prefer_presented_scale and (presented_scale := _recognized_scale(raw)):
+            candidate = candidate.model_copy(update={"scale": presented_scale})
 
         currency = _currency_from(candidate, raw)
         value_type = _value_type(candidate, raw, currency)
@@ -123,7 +130,13 @@ class FinancialValueNormalizer:
         except InvalidOperation as error:
             raise ValueNormalizationError("value is not a valid decimal") from error
 
-        parenthesized = "(" in raw and ")" in raw
+        parenthesized = bool(
+            re.fullmatch(
+                r"(?:[$€£¥]|USD|EUR|GBP|JPY|CAD|AUD)?\s*\([^()]+\)(?:\s*(?:%|bps?|basis points?|ones?|units?|thousands?|millions?|billions?))?",
+                raw,
+                re.IGNORECASE,
+            )
+        )
         if parenthesized:
             numeric = -abs(numeric)
 

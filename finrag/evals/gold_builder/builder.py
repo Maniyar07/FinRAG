@@ -288,7 +288,7 @@ def calculate(record: CalculationRecord) -> Decimal:
     elif record.operation == "percentage_change":
         if values[1] == 0:
             raise ValueError("percentage_change denominator cannot be zero")
-        result = (values[0] - values[1]) / values[1] * Decimal(100)
+        result = (values[0] - values[1]) / abs(values[1]) * Decimal(100)
     elif record.operation == "percentage_of":
         if values[1] == 0:
             raise ValueError("percentage_of denominator cannot be zero")

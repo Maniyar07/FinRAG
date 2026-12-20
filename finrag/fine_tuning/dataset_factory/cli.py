@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from collections import Counter
 from pathlib import Path
@@ -35,6 +36,18 @@ PACKAGE_ROOT = DATASET_FACTORY_ROOT.parent
 PROJECT_ROOT = PACKAGE_ROOT.parent
 DEFAULT_WORK = PACKAGE_ROOT / "work"
 DEFAULT_MASTER = DEFAULT_WORK / "master_candidates.jsonl"
+
+
+def _default_index_version() -> str:
+    return os.getenv("FINRAG_INDEX_VERSION", "").strip() or "phase1-v2"
+
+
+def _default_parent_dir(index_version: str | None = None) -> str:
+    version = index_version or _default_index_version()
+    preferred = PROJECT_ROOT / "data"
+    fallback = PROJECT_ROOT / "Data"
+    data_root = preferred if preferred.exists() or not fallback.exists() else fallback
+    return str(data_root / "indexes" / version / "parents")
 
 
 def _validation_payload(validation, examples) -> dict:
@@ -462,12 +475,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     build.add_argument(
         "--parent-dir",
-        default=str(PROJECT_ROOT / "Data" / "indexes" / "phase1-v2" / "parents"),
+        default=_default_parent_dir(),
     )
     build.add_argument(
         "--benchmark", default=str(PROJECT_ROOT / "evals" / "ragas_gold_90.json")
     )
-    build.add_argument("--index-version", default="phase1-v2")
+    build.add_argument("--index-version", default=_default_index_version())
     # Keep deterministic direct-extraction rows below the policy's 40% cap
     # once the recommended narrative and synthesis stages are added.
     build.add_argument("--direct-limit", type=int, default=350)
@@ -571,7 +584,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     pool.add_argument(
         "--parent-dir",
-        default=str(PROJECT_ROOT / "Data" / "indexes" / "phase1-v2" / "parents"),
+        default=_default_parent_dir(),
     )
     pool.add_argument(
         "--drafts",
@@ -588,7 +601,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     narrative.add_argument(
         "--parent-dir",
-        default=str(PROJECT_ROOT / "Data" / "indexes" / "phase1-v2" / "parents"),
+        default=_default_parent_dir(),
     )
     narrative.add_argument(
         "--drafts",
@@ -631,7 +644,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     synthesis_pool.add_argument(
         "--parent-dir",
-        default=str(PROJECT_ROOT / "Data" / "indexes" / "phase1-v2" / "parents"),
+        default=_default_parent_dir(),
     )
     synthesis_pool.add_argument("--max-chars", type=int, default=8_000)
     synthesis_pool.set_defaults(handler=run_synthesis_pool)
@@ -642,7 +655,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     synthesis.add_argument(
         "--parent-dir",
-        default=str(PROJECT_ROOT / "Data" / "indexes" / "phase1-v2" / "parents"),
+        default=_default_parent_dir(),
     )
     synthesis.add_argument(
         "--benchmark", default=str(PROJECT_ROOT / "evals" / "ragas_gold_90.json")

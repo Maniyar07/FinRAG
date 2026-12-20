@@ -13,6 +13,11 @@ documents. It resolves the requested company, fiscal year, and evidence type bef
 search; combines semantic and exact-term retrieval; checks evidence coverage; and
 returns a cited answer only when the indexed corpus can support it.
 
+For the reviewed implementation boundaries, verification record, and documentation
+map, see [CURRENT_STATE.md](../CURRENT_STATE.md). Contributors should read the
+root [AGENTS.md](../AGENTS.md). The Version 2 design is a proposal; dated repair
+and evaluation reports describe their own source snapshots.
+
 Unlike a general-purpose chatbot, FinRAG is intentionally bounded. It can ask for
 missing scope, reject a conflicting filter, report an unavailable source, or abstain
 when retrieval is weak.
@@ -22,7 +27,8 @@ when retrieval is weak.
 
 ## Contents
 
-- [Manager presentation and project walkthrough](PROJECT_WALKTHROUGH.md)
+- [Manager presentation and project walkthrough](../docs/architecture-walkthrough.md)
+- [Version 2 technical design](../docs/rfc-v2-design.md)
 - [Highlights](#highlights)
 - [Bundled corpus and indexes](#bundled-corpus-and-indexes)
 - [Quick start](#quick-start)
@@ -31,6 +37,7 @@ when retrieval is weak.
 - [Adding documents and building an index](#adding-documents-and-building-an-index)
 - [API](#api)
 - [Configuration](#configuration)
+- [Observability](../docs/observability.md)
 - [Project structure](#project-structure)
 - [Testing and evaluation](#testing-and-evaluation)
 - [Troubleshooting](#troubleshooting)
@@ -65,7 +72,9 @@ when retrieval is weak.
 
 ## Bundled corpus and indexes
 
-The repository contains two ready-to-use immutable indexes:
+The [handover release](../docs/handover-restore.md) supplies saved immutable indexes, including
+the following documented corpora. Source documents are tracked in Git; persisted
+indexes must be restored from the release archives before querying a fresh clone.
 
 | Index | Companies | Fiscal years | Evidence types | Sources | Child chunks |
 |---|---|---|---|---:|---:|
@@ -81,6 +90,10 @@ rejects a request for a missing combination before retrieval.
 ## Quick start
 
 Run all commands from this `finrag/` directory.
+The standard setup below creates `.venv` here. If your existing environment is in
+the outer repository folder, use `..\.venv\Scripts\python.exe` instead of
+`.\.venv\Scripts\python.exe`; [AGENTS.md](../AGENTS.md) shows automatic detection.
+The configuration file remains `finrag/.env` in either case.
 
 ### 1. Create an environment
 
@@ -191,10 +204,15 @@ flowchart LR
         Manifest[(Manifest)]
     end
 
-    subgraph Generation[Grounded generation]
-        Coverage[Evidence and group<br/>coverage checks]
-        LLM[Structured OpenAI answer]
-        Guardrails[Citation and Markdown<br/>validation]
+    subgraph Research[LangGraph research]
+        Cache[Validated answer cache]
+        Graph[Deterministic tool router]
+        Plan[Validated request plan]
+        Lookup[Structured numeric<br/>and statement lookup]
+        Facts[Financial fact validation]
+        Calculate[Calculator over fact IDs]
+        Finalize[Evidence selection, synthesis,<br/>audit and rendering]
+        Guardrails[Citation and output checks]
     end
 
     Browser --> FastAPI
@@ -203,9 +221,15 @@ flowchart LR
     FastAPI --> ChatService
     ChatService --> Scope
     Manifest --> Scope
-    Scope -->|valid search scope| Dense
-    Scope -->|valid search scope| Lexical
+    Scope -->|valid search scope| Cache
     Scope -->|clarify, conflict,<br/>unavailable, out of scope| ChatService
+    Cache -->|miss| Graph
+    Cache -->|complete validated hit| ChatService
+    Graph --> Plan
+    Plan --> Lookup
+    Plan --> Dense
+    Plan --> Lexical
+    Parents --> Lookup
     Qdrant --> Dense
     BM25 --> Lexical
     Dense --> RRF
@@ -213,15 +237,24 @@ flowchart LR
     RRF --> Rerank
     Rerank --> Context
     Parents --> Context
-    Context --> Coverage
-    Coverage -->|sufficient| LLM
-    Coverage -->|weak or incomplete| ChatService
-    LLM --> Guardrails
+    Context --> Facts
+    Lookup --> Facts
+    Facts --> Calculate
+    Facts --> Finalize
+    Calculate --> Finalize
+    Finalize -->|bounded evidence recovery| Graph
+    Finalize --> Guardrails
     Guardrails --> ChatService
     ChatService --> Browser
     ChatService --> Streamlit
     ChatService --> API
 ```
+
+The graph exposes five tools: request planning, scoped search, statement lookup,
+validated calculation, and answer finalization. Routing is deterministic; model
+calls happen inside planning, extraction, selection, synthesis, and audit. Not
+every request needs every stage. See [LangGraph financial agent](#langgraph-financial-agent)
+for evidence budgets, cache behavior, and recovery boundaries.
 
 ### Ingestion architecture
 
@@ -263,8 +296,9 @@ sequenceDiagram
     participant API as FastAPI
     participant Chat as ChatService
     participant Policy as Scope policy
-    participant Search as Hybrid retriever
-    participant Model as Answer generator
+    participant Graph as LangGraph router
+    participant Tools as Scoped research tools
+    participant Final as Evidence finalizer
 
     User->>UI: Ask a financial question
     UI->>API: Question + filters + prior scope + history
@@ -274,24 +308,28 @@ sequenceDiagram
         Policy-->>Chat: Stop decision + explanation
         Chat-->>UI: Actionable response without retrieval
     else scope is searchable
-        Policy->>Search: Resolved retrieval groups
-        Search->>Search: Dense + lexical search, RRF, optional rerank
-        Search->>Search: Load parents and compress extractively
-        Search-->>Chat: Context + scored source records
-        alt evidence is weak or a comparison group is missing
-            Chat-->>UI: Insufficient-evidence response
-        else evidence covers the request
-            Chat->>Model: Question + bounded context + allowed IDs
-            Model-->>Chat: Structured answer + cited IDs
-            Chat->>Chat: Validate citations and Markdown
-            Chat-->>UI: Answer + expanded citations + evidence
+        Chat->>Chat: Check validated-answer cache
+        alt complete cache hit
+            Chat-->>UI: Reused answer with fresh request IDs
+        else uncached research
+            Chat->>Graph: Question, locked scope, bounded history
+            Graph->>Tools: Plan and validate requirements
+            loop Within action and evidence budgets
+                Graph->>Tools: Structured lookup, hybrid search, or calculation
+                Tools-->>Graph: Evidence, validated facts, or calculator results
+                Graph->>Final: Finalize against every planned requirement
+                Final-->>Graph: Validated result or bounded recovery request
+            end
+            Graph-->>Chat: Answer status, sources, and tool diagnostics
+            Chat->>Chat: Check citations and public output contract
+            Chat-->>UI: Complete/partial answer or explicit failure decision
         end
     end
 ```
 
 The main decisions returned by the pipeline are `answered`, `clarify`,
-`scope_conflict`, `data_unavailable`, `out_of_scope`, `insufficient_evidence`, and
-`error`.
+`scope_conflict`, `data_unavailable`, `out_of_scope`, `insufficient_evidence`,
+`validation_failed`, and `error`.
 
 ### Index-build workflow
 
@@ -390,7 +428,7 @@ inherited fields, sanitized source metadata, evidence text, and request/trace ID
 `/api/chat/stream` streams processing status rather than LLM tokens.
 
 Full request/response behavior is documented in
-[`README_FASTAPI.md`](README_FASTAPI.md).
+[`docs/api.md`](../docs/api.md).
 
 ## Configuration
 
@@ -403,16 +441,23 @@ Full request/response behavior is documented in
 | `FINRAG_INDEX_VERSION` | Yes | empty | Active index for Streamlit and default API index |
 | `FINRAG_API_INDEX_VERSIONS` | API | active index | Comma-separated allowlist of indexes loaded by FastAPI |
 | `FINRAG_LLM_MODEL` | No | `gpt-4o-mini` | Answer-generation model |
+| `FINRAG_EVIDENCE_MODEL` | No | Same as `FINRAG_LLM_MODEL` | Evidence selection, comparison synthesis and semantic audit model |
+| `FINRAG_AGENT_MAX_ACTIONS` | No | `8` | LangGraph model/tool turn budget |
 | `FINRAG_SEMANTIC_FALLBACK_ENABLED` | No | `false` | Enable bounded semantic clarification for unresolved/suspicious queries |
 | `FINRAG_SEMANTIC_FALLBACK_MODEL` | No | answer model | Structured semantic-parser model |
 | `FINRAG_SEMANTIC_FALLBACK_TIMEOUT_SECONDS` | No | `10` | Maximum semantic-parser request time |
-| `FINRAG_MULTIHOP_ENABLED` | No | `false` | Enable bounded planning for compound comparison questions |
-| `FINRAG_MULTIHOP_MAX_SEARCHES` | No | `4` | Maximum focused document searches in one plan |
-| `FINRAG_MULTIHOP_MAX_CALCULATIONS` | No | `6` | Maximum deterministic calculations in one plan |
 | `FINRAG_EMBEDDING_MODEL` | No | `text-embedding-3-small` | Embedding model; must match the index manifest |
 | `FINRAG_EMBEDDING_DIMENSIONS` | No | `1536` | Vector size; must match the index manifest |
 | `FINRAG_DEBUG_TRACES` | No | `false` | Enables UI diagnostics and allows sanitized API traces |
+| `LANGSMITH_TRACING` | No | `false` | Enables LangChain, LangGraph, and named FinRAG spans in LangSmith |
+| `LANGSMITH_API_KEY` | When tracing | - | LangSmith authentication; keep it in `.env` or deployment secrets |
+| `LANGSMITH_PROJECT` | No | `FinRAG` | LangSmith project that receives runs |
+| `LANGSMITH_ENDPOINT` | No | SDK default | Optional regional or self-hosted LangSmith endpoint |
 | `FINRAG_CORS_ORIGINS` | No | empty | Exact comma-separated origins for a separate trusted frontend |
+
+See [Observability](../docs/observability.md) for trace contents, pipeline spans, and a
+debugging workflow. `FINRAG_DEBUG_TRACES` controls local/UI diagnostics; it is
+independent of LangSmith tracing.
 
 ### Retrieval controls
 
@@ -422,6 +467,11 @@ Full request/response behavior is documented in
 | `FINRAG_LEXICAL_CANDIDATE_K` | `48` | Lexical candidates before fusion |
 | `FINRAG_MAX_CONTEXT_PARENTS` | `8` | Maximum parent records in the model context |
 | `FINRAG_MAX_CONTEXT_CHARS` | `48000` | Maximum context size in characters |
+| `FINRAG_MAX_CONTEXT_TOKENS` | `12000` | Request-wide evidence context limit, divided across locked source groups |
+| `FINRAG_MAX_CONCURRENT_REQUESTS` | `4` | Concurrent API workers, including work still stopping after disconnect |
+| `FINRAG_REQUEST_DEADLINE_SECONDS` | `120` | Request deadline, including queue time |
+| `FINRAG_ANSWER_CACHE_MAX_ENTRIES` | `32` | Validated answers retained per index service; `0` disables caching |
+| `FINRAG_ANSWER_CACHE_TTL_SECONDS` | `300` | Maximum answer-cache lifetime in seconds |
 | `FINRAG_MIN_DENSE_SCORE` | `0.20` | Minimum accepted dense score |
 | `FINRAG_MIN_LEXICAL_COVERAGE` | `0.20` | Minimum accepted lexical query coverage |
 | `FINRAG_COMPRESSION_ENABLED` | `true` | Enable extractive parent compression |
@@ -456,87 +506,69 @@ and document type without losing earlier fields; retrieval and answer generation
 continue to use the original financial question. A new substantive question or a
 filter change clears the pending state.
 
-### Official LangChain ReAct agent for multi-hop questions
+### LangGraph financial agent
 
-Multi-hop orchestration is disabled by default so an existing deployment keeps its
-current latency and model-call profile. Enable it after running the test suite and a
-representative evaluation against the active index:
+After deterministic scope resolution, every in-scope request runs through the
+compiled graph in `src/agent/graph.py`. It uses the hybrid retriever and validated
+financial calculator already used by the application. The graph exposes a strict
+request planner, three scope-bound evidence and calculation tools, and a finalizer:
+`plan_financial_request`, `search_financial_documents`, `financial_calculator`,
+`get_financial_statement`, and `finalize_financial_answer`. The plan separates filing source year from the
+reported period, and searches require a validated plan for every locked source
+group. Searches return cited context and validated fact IDs; calculations accept
+those IDs rather than model-generated numbers.
+The finalizer checks every planned requirement and calculation, renders numbers
+from validated facts/results, audits narrative excerpts, and identifies partial
+answers explicitly. Evidence recovery does not consume an answer-validation repair;
+accepted narrative selections are retained and audited again after recovery.
+`FINRAG_AGENT_MAX_ACTIONS` limits research tool actions; routing uses no model calls.
 
-Financial formulas are defined declaratively in
-`src/financial/formula_definitions.json`. The generic compiler turns a matched
-formula expression into scope-bound numeric evidence requirements and an ordered
-calculation graph. The initial catalog covers margins, cash flow, liquidity,
-leverage, returns, efficiency, per-share metrics, and common growth calculations.
-New formulas normally require only a catalog entry composed from approved calculator
-operations; they do not require a new query-routing branch. Every expression leaf is
-still bound to a validated fact from the selected 10-K before arithmetic runs.
+Planning classifies each requested output once; its evidence requirements inherit
+that type. A scalar's units and scale do not create a separate narrative task,
+while explicitly requested explanations remain separate. Narrative point audits
+select literal evidence spans from each point's attached sources and identify
+unsupported assertions. Generated claims cannot serve as their own quotations.
+Numeric prose checks run before synthesis and audit. An interpretation-only
+repair reuses the retained observations without another search; actual evidence
+gaps keep the bounded retrieval recovery.
 
-```dotenv
-FINRAG_MULTIHOP_ENABLED=true
-FINRAG_AGENT_BACKEND=langchain
-FINRAG_AGENT_MAX_ACTIONS=8
-FINRAG_AGENT_TIMEOUT_SECONDS=30
-FINRAG_MULTIHOP_MAX_SEARCHES=4
-FINRAG_MULTIHOP_MAX_CALCULATIONS=6
-```
+Exact indexed numeric cells are checked before general search. This path is used
+only when every requested fact is unambiguous, validated, and within the existing
+evidence budgets; otherwise dense/BM25 retrieval and extraction remain available.
+Complete validated answers can be reused for identical scoped messages, history,
+and conversation IDs within one immutable index service. Cache entries expire,
+remain in memory, and are cleared by a service restart. Partial answers and errors
+are not cached. Cache hits receive fresh request IDs and make no research-model
+calls; optional semantic scope resolution still occurs before cache lookup.
+Disable the cache for cold generation benchmarks and report warm-cache results separately.
 
-When enabled, simple questions and complete-table requests retain the optimized
-single-hop path. Questions requesting arithmetic or multiple tasks can use the
-official `langchain.agents.create_agent` model/tool loop. Each request receives two
-scope-bound business tools, `search_financial_documents` and `financial_calculator`,
-plus a control-only `complete_research` terminal tool. The
-search tool delegates to the existing multi-hop executor, so hybrid retrieval,
-reranking, compression, fact validation, and citation handling are reused rather
-than duplicated. The calculator accepts only validated fact IDs returned by search.
-The agent cannot widen the resolved scope, access the web, execute code, or calculate
-from arbitrary model text. The trace records tool actions and compact observations,
-not hidden model reasoning.
+Retrieval has a request-wide parent, character, and token budget split over the
+planned source groups. `FINRAG_MAX_CONTEXT_TOKENS` defaults to 12,000 evidence
+tokens. Parents with multiple matched children or requested metrics are preserved
+whole or skipped with diagnostics. Single-child metric queries may use complete
+evidence blocks within the budget. Repeated complete parents are excluded from
+refinement searches; missing requirements permit one focused recovery. Full
+evidence remains in state, while satisfied numeric context is omitted from later
+model input. Tiktoken is used when its vocabulary is cached locally;
+otherwise a conservative UTF-8 byte upper bound keeps the budget functional
+without a runtime network fetch.
 
-`FINRAG_AGENT_BACKEND=bounded` keeps the previous typed planner/executor workflow as
-a rollback path during evaluation. Do not delete it until the LangChain backend has
-passed the same regression and representative-query evaluation set.
+The application handles clarification, unsupported-company checks, and unavailable
+source years before invoking the graph. The graph cannot widen that resolved scope,
+access the web, or execute arbitrary code. Tool calls, sources, validated facts,
+calculator results, and errors are recorded in the request trace.
 
-Each evidence requirement searches one document type across exact company/year
-groups. An exact indexed statement row is used when it completely satisfies a
-numeric requirement; other evidence actions use the existing dense + BM25 + RRF
-pipeline, optional Cohere reranking, parent retrieval, and context compression.
-Calculation actions accept only validated fact IDs. The configured search and
-calculation limits form the agent's hard action budget.
-Numeric requirements pass through extraction, normalization, and deterministic
-source validation; calculations accept only validated fact IDs. Evidence from all
-searches is deduplicated and assigned globally unique `S#` IDs. For calculated
-comparisons, the application formats validated figures and arithmetic itself;
-short narrative passages are included only when they match the cited source
-verbatim. Missing groups, ambiguous facts, or unavailable calculations fail
-closed. If only the requested explanation is unsupported, the response keeps
-the verified calculations and explicitly marks the explanation incomplete.
+`src/financial/formula_definitions.json` and `formula_registry.py` remain as
+financial-domain data, but the current LangGraph tools do not compile that catalog
+into multi-step formulas. The active calculator supports its declared operations
+over validated facts; catalog-driven formula execution remains a migration item.
 
-Primary-statement HTML rows already in the parent chunks can recover omitted
-numeric facts. Consolidated totals take precedence over segment rows, and a
-verified table row takes precedence over inconsistent model-supplied metadata.
-
-Run the five indexed comparison checks with:
-
-```powershell
-.\.venv\Scripts\python.exe evals\smoke_multihop.py --verdict
-```
-
-This uses the existing parent chunks, including embedded Markdown/HTML tables. It
-does not require re-ingestion, SQLite, a separate table index, or a table-search tool.
-
-Complete named tables and 10-K item lists use a smaller direct path: after scope
-resolution, the app scans matching indexed parent records for a table heading
-matching the requested subject, or derives the item list from metadata. The
-matching full structure is displayed with source links. When no matching full
-structure is available, the question continues through hybrid search, optional
-reranking, compression, and generation.
-For a single 10-K filing, reported figures in statement rows are read from the
-indexed row and year column and supplied to generation with their source. A
-generated amount that conflicts with these verified cells is retried and then
-withheld if still wrong. Multi-hop calculations use the same indexed rows as a
-fallback when ranked search misses a required statement parent.
-LangGraph is not needed for this bounded routing; adding it would not change the
-retrieved evidence or repair a truncated source table.
+Complete table requests use the graph's statement lookup tool over indexed filing
+content. Tables are rendered from indexed HTML with row/column span handling and
+explicit column/row completeness checks. Completeness refers to the selected
+indexed table, not the original PDF. Unavailable evidence produces a partial
+answer or validation failure. See [the archived implementation notes](../docs/archive/REMAINING_FIXES.md)
+for runtime controls, usage tracking, and validation limits.
 
 ### Optional Cohere reranking
 
@@ -567,7 +599,8 @@ finrag/
 │   ├── app.js                     chat, filters, history, SSE, evidence UI
 │   └── styles.css                 responsive light/dark presentation
 ├── src/
-│   ├── app/chat_service.py        end-to-end policy/retrieval/generation orchestration
+│   ├── agent/                     LangGraph graph, prompts, and strict tools
+│   ├── app/chat_service.py        scope policy, graph invocation, and traces
 │   ├── generation/                prompts, LLM, citations, output guardrails
 │   ├── ingestion/                 inventory, loaders, cache, chunking, stores
 │   ├── retrieval/                 query scope, hybrid search, reranking, context
@@ -578,11 +611,11 @@ finrag/
 │   ├── MSFT/ and TSLA/            current source documents
 │   ├── indexes/<version>/         Qdrant, parents, lexical records, manifest
 │   └── logs/query_traces.jsonl    local request traces
-├── evals/                         RAGAS dataset, runner, audit, and results
+├── evals/                         RAGAS dataset, runner, routing eval, and gold builder
 ├── tests/                         deterministic regression tests
 ├── app.py                         Streamlit entry point
 ├── ingest_documents.py            immutable index builder
-├── evaluate.py                    routing-policy evaluation for a CSV suite
+├── examples/                      runnable offline FastAPI teaching demo
 ├── requirements.txt               runtime dependencies
 └── requirements-eval.txt          optional evaluation dependencies
 ```
@@ -605,10 +638,17 @@ runtime directory casing consistent when moving this project between platforms.
 Run deterministic unit and API tests:
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest -q
+.\.venv\Scripts\python.exe -m pytest tests fine_tuning/dataset_factory/tests -q
 .\.venv\Scripts\python.exe -m compileall -q backend src tests
 .\.venv\Scripts\python.exe -m pip check
 ```
+
+The application requirements do not include pytest. Install pytest in a development
+environment if needed; the recorded verification used pytest 9.1.1. Including
+`fine_tuning/dataset_factory/tests` explicitly runs its 18 tests as well as the
+application suite. [AGENTS.md](../AGENTS.md) includes interpreter discovery and a
+unique temporary-directory command for Windows/sandboxed runs. For documentation
+changes, check links, paths, commands, and the diff instead of rerunning the suite.
 
 FastAPI tests inject a fake `ChatService`, so they do not call OpenAI, Cohere,
 LlamaParse, or the persisted vector stores.
@@ -626,14 +666,24 @@ Run an end-to-end RAGAS evaluation:
 .\.venv\Scripts\python.exe evals\evaluate_ragas.py --index-version phase1-v2
 ```
 
-The live evaluation executes `ChatService.ask`, saves checkpoints under
+The default live evaluation executes `ChatService.ask`, saves checkpoints under
 `evals/results/`, and reports faithfulness, context precision, context recall,
 response relevancy, factual correctness, answer success, and scope-match rates.
+Use `--api-base-url` to evaluate the running application over HTTP and
+`--concurrency` to measure concurrent requests. HTTP reports separate client,
+server and queue latency, with median/p95 summaries. The browser also records
+request time through stream parsing. Browser rendering requires a separate test.
+
+Chat and embedding prices come from [`config/model_pricing.json`](config/model_pricing.json)
+or `FINRAG_PRICING_FILE`. Combined token-cost totals keep application generation
+and RAGAS judging separate, retain known subtotals, and flag missing prices or
+usage. See the [evaluation guide](evals/README.md) for HTTP commands, pricing
+configuration and measurement boundaries.
 
 To evaluate only routing policy against your own CSV suite:
 
 ```powershell
-.\.venv\Scripts\python.exe evaluate.py --suite path\to\eval_questions.csv
+.\.venv\Scripts\python.exe evals\evaluate_routing.py --suite path\to\eval_questions.csv
 ```
 
 ## Troubleshooting
@@ -656,6 +706,22 @@ parent, and lexical files were moved together.
 - Cohere requires `COHERE_API_KEY` only when optional reranking is enabled.
 
 Restart the app after editing `.env`; settings are loaded at process startup.
+
+### Connection failure with zero LLM tokens
+
+Check `data/logs/query_traces.jsonl` for the request's `error_code`.
+`provider_unavailable` means a connection failed; it does not establish a billing
+problem. Check the network, proxy, firewall, and configured provider endpoint.
+`provider_tls_error` means HTTPS certificate verification failed. FinRAG uses the
+operating system's trusted certificates for chat and embeddings, including the
+Windows certificate store. If your network uses a private certificate authority,
+install its approved CA certificate in the system trust store or set
+`SSL_CERT_FILE` to an approved PEM CA bundle, then restart the app.
+
+`provider_quota_exhausted` indicates a provider-reported credit or quota problem;
+check billing and usage limits for the organization/project used by the configured
+API key. Failed calls may show zero reported tokens and unavailable cost because
+the provider did not return usage metadata.
 
 ### Reranker warning with no Cohere key
 
@@ -682,14 +748,15 @@ fiscal year, and evidence basis explicit.
   or databases.
 - The API's SSE endpoint emits workflow stages and heartbeats, not token-by-token LLM
   output.
-- A disconnected SSE client cannot forcibly stop synchronous work already running in
-  a worker thread.
+- Disconnects and deadlines signal cooperative cancellation checked by graph/tool
+  stages. An in-flight synchronous provider call can finish before the next check;
+  a disconnected client cannot forcibly terminate its worker thread.
 - Local browser history and theme preferences live in `localStorage`; the backend
   does not provide user accounts or persistent conversation storage.
-- Phase 1 includes one bounded, scope-locked ReAct agent for compound document
-  research. It does not include open-ended autonomous agents, SQL tools, or live
-  financial-data connectors. Its calculator is limited to validated retrieved
-  figures.
+- The LangGraph agent is scope-locked and uses validated retrieved facts for
+  calculations. It does not include open-ended autonomous agents, SQL tools, or
+  live financial-data connectors. Catalog-driven multi-step formulas remain a
+  migration item.
 - No software license is currently included in this repository. Add one before public
   redistribution.
 

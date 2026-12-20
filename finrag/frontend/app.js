@@ -23,8 +23,8 @@ function cleanMetrics(candidate) {
   const integer = (value) => Math.floor(number(value));
   const inputTokens = integer(candidate.input_tokens);
   const outputTokens = integer(candidate.output_tokens);
-  const rawCost = candidate.estimated_cost_usd;
-  const parsedCost = rawCost === null || rawCost === undefined ? null : Number(rawCost);
+  const optionalNumber = (value) => value === null || value === undefined
+    ? null : Number.isFinite(Number(value)) && Number(value) >= 0 ? Number(value) : null;
   return {
     latency_ms: number(candidate.latency_ms),
     llm_calls: integer(candidate.llm_calls),
@@ -32,7 +32,11 @@ function cleanMetrics(candidate) {
     cached_input_tokens: Math.min(inputTokens, integer(candidate.cached_input_tokens)),
     output_tokens: outputTokens,
     total_tokens: Math.max(inputTokens + outputTokens, integer(candidate.total_tokens)),
-    estimated_cost_usd: Number.isFinite(parsedCost) && parsedCost >= 0 ? parsedCost : null,
+    estimated_cost_usd: optionalNumber(candidate.estimated_cost_usd),
+    embedding_cost_usd: optionalNumber(candidate.embedding_cost_usd),
+    total_token_cost_usd: optionalNumber(candidate.total_token_cost_usd),
+    client_latency_ms: optionalNumber(candidate.client_latency_ms),
+    embedding_input_tokens: integer(candidate.embedding_input_tokens),
     models: Array.isArray(candidate.models)
       ? candidate.models.map((model) => String(model).slice(0, 120)).slice(0, 8)
       : [],
@@ -68,6 +72,14 @@ function cleanPendingClarification(candidate) {
   };
 }
 
+function safeStorageGet(key) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
 const state = {
   catalogue: null,
   chats: [],
@@ -75,7 +87,7 @@ const state = {
   controller: null,
   busy: false,
   lastAttempt: null,
-  theme: localStorage.getItem(THEME_KEY) || "system",
+  theme: safeStorageGet(THEME_KEY) || "system",
 };
 
 const elements = {
@@ -174,7 +186,8 @@ function cleanStoredChat(candidate) {
       role: message.role,
       content: String(message.content || "").slice(0, 100_000),
       decision: message.decision ? String(message.decision) : undefined,
-      sources: Array.isArray(message.sources) ? message.sources.slice(0, 12) : [],
+      sources: storedSources(message),
+      answer_format: message.answer_format ? String(message.answer_format) : null,
       trace: message.trace && typeof message.trace === "object" ? message.trace : null,
       metrics: cleanMetrics(message.metrics),
       inherited_fields: Array.isArray(message.inherited_fields) ? message.inherited_fields : [],
@@ -226,12 +239,18 @@ function loadHistory() {
   state.activeChatId = state.chats[0].id;
 }
 
+function storedSources(message) {
+  const sources = Array.isArray(message.sources) ? message.sources : [];
+  const cited = new Set(answerPresentation(message.content, sources).citedIds);
+  return sources.filter((source, index) => index < 12 || cited.has(String(source.id).toUpperCase()));
+}
+
 function compactForStorage(chat) {
   return {
     ...chat,
     messages: chat.messages.slice(-MAX_SAVED_MESSAGES).map((message) => ({
       ...message,
-      sources: (message.sources || []).slice(0, 12).map((source) => ({
+      sources: storedSources(message).map((source) => ({
         ...source,
         evidence_text: String(source.evidence_text || "").slice(0, 20_000),
       })),
@@ -533,10 +552,16 @@ function startRenameChat(chatId, item) {
   input.addEventListener("blur", () => finish(true));
 }
 
+function clearRetryState() {
+  state.lastAttempt = null;
+  elements.retryBar.hidden = true;
+}
+
 function activateChat(chatId) {
   if (state.busy) abortRequest();
   const chat = state.chats.find((item) => item.id === chatId);
   if (!chat) return;
+  clearRetryState();
   state.activeChatId = chat.id;
   if (state.catalogue) populateIndexFilters(chat.filters);
   renderConversation();
@@ -546,6 +571,7 @@ function activateChat(chatId) {
 
 function createNewChat() {
   if (state.busy) abortRequest();
+  clearRetryState();
   elements.historySearch.value = "";
   const chat = newChatRecord(state.catalogue ? defaultFilters() : null);
   state.chats.unshift(chat);
@@ -559,16 +585,23 @@ function createNewChat() {
 
 function deleteChat(chatId) {
   const wasActive = state.activeChatId === chatId;
+  if (state.lastAttempt?.chatId === chatId) clearRetryState();
   state.chats = state.chats.filter((chat) => chat.id !== chatId);
   if (!state.chats.length) state.chats.push(newChatRecord());
-  if (wasActive) state.activeChatId = state.chats[0].id;
+  if (wasActive) {
+    state.activeChatId = state.chats[0].id;
+    saveHistory();
+    activateChat(state.activeChatId);
+    return;
+  }
   saveHistory();
-  activateChat(state.activeChatId);
+  renderHistory();
 }
 
 function clearHistory() {
   if (!window.confirm("Clear all locally saved FinRAG conversations?")) return;
   if (state.busy) abortRequest();
+  clearRetryState();
   elements.historySearch.value = "";
   const chat = newChatRecord();
   state.chats = [chat];
@@ -617,7 +650,7 @@ function answerPresentation(value, sources) {
     /\n{2,}\*\*Sources\*\*\s*\n[\s\S]*$/i,
     "",
   );
-  const displayText = withoutAppendix
+  const displayText = withoutAppendix.replace(/^\s*```(?:markdown|md)\s*\n([\s\S]*?)\n```\s*$/i, "$1")
     .split(/\r?\n/)
     .filter((line) => !/^\s*(?:source|sources|citation|citations)\s*:\s*(?:\[S\d+\]\s*)+\.?\s*$/i.test(line))
     .join("\n")
@@ -632,8 +665,9 @@ function createCitationChip(sourceId, sources) {
   const citation = document.createElement("button");
   citation.type = "button";
   citation.className = "citation-chip";
-  citation.textContent = sourceId;
-  citation.setAttribute("aria-label", `Open evidence ${sourceId}`);
+  const source = sources.find((item) => String(item.id).toUpperCase() === sourceId.toUpperCase());
+  citation.textContent = source?.display_id || sourceId;
+  citation.setAttribute("aria-label", `Open evidence ${source?.display_id || sourceId}`);
   citation.addEventListener("click", () => openEvidence(sources, sourceId));
   return citation;
 }
@@ -653,10 +687,13 @@ function formatEstimatedCost(value) {
 function renderMetrics(metrics) {
   const container = document.createElement("div");
   container.className = "response-metrics";
-  container.setAttribute("aria-label", "Response performance and estimated LLM usage");
+  container.setAttribute("aria-label", "Response performance and estimated token usage");
 
   const latency = document.createElement("span");
-  latency.textContent = formatLatency(metrics.latency_ms);
+  latency.textContent = formatLatency(metrics.client_latency_ms ?? metrics.latency_ms);
+  latency.title = metrics.client_latency_ms === null
+    ? "Server request time, including queue wait."
+    : `Browser request time, including connection, transfer and stream parsing. Server: ${formatLatency(metrics.latency_ms)}.`;
 
   const tokens = document.createElement("span");
   tokens.textContent = `${metrics.total_tokens.toLocaleString()} LLM tokens`;
@@ -665,13 +702,15 @@ function renderMetrics(metrics) {
     `${metrics.cached_input_tokens.toLocaleString()} cached input`,
     `${metrics.output_tokens.toLocaleString()} output`,
     `${metrics.llm_calls.toLocaleString()} model call${metrics.llm_calls === 1 ? "" : "s"}`,
+    `${metrics.embedding_input_tokens.toLocaleString()} embedding input tokens`,
   ].join(" · ");
 
   const cost = document.createElement("span");
-  cost.textContent = formatEstimatedCost(metrics.estimated_cost_usd);
-  cost.title = metrics.estimated_cost_usd === null
-    ? "No configured price matches every model used by this response."
-    : "Estimated from reported LLM tokens; provider billing is authoritative.";
+  cost.textContent = metrics.total_token_cost_usd === null && metrics.estimated_cost_usd !== null
+    ? `LLM ${formatEstimatedCost(metrics.estimated_cost_usd)}` : formatEstimatedCost(metrics.total_token_cost_usd);
+  cost.title = metrics.total_token_cost_usd === null
+    ? "Total token cost is incomplete because some rates or usage are unavailable."
+    : `Estimated chat and embedding token cost. Chat: ${formatEstimatedCost(metrics.estimated_cost_usd)}; embeddings: ${formatEstimatedCost(metrics.embedding_cost_usd)}. Provider billing is authoritative.`;
 
   container.append(latency, tokens, cost);
   return container;
@@ -720,7 +759,15 @@ function renderMessage(message) {
     article.append(note);
   }
 
-  const sources = message.sources || [];
+  const sources = (message.sources || []).map((source, index) => ({
+    ...source, display_id: source.internal_id ? source.id : `S${index + 1}`,
+  }));
+  if (message.decision === "answered" && !message.answer_format) {
+    const note = document.createElement("p");
+    note.className = "scope-note";
+    note.textContent = "Earlier answer format. Restart FinRAG and ask again to use the updated layout.";
+    article.append(note);
+  }
   const presentation = answerPresentation(message.content, sources);
   article.append(renderMarkdown(presentation.displayText, sources));
 
@@ -743,7 +790,7 @@ function renderMessage(message) {
       const evidenceButton = document.createElement("button");
       evidenceButton.type = "button";
       evidenceButton.className = "source-action";
-      evidenceButton.textContent = `View sources (${sources.length})`;
+      evidenceButton.textContent = `View sources (${presentation.citedIds.length} cited, ${sources.length} retrieved)`;
       evidenceButton.addEventListener("click", () => openEvidence(sources));
       actions.append(evidenceButton);
     }
@@ -770,22 +817,24 @@ function unescapeDisplayText(value) {
 function appendInline(parent, value, sources) {
   const text = unescapeDisplayText(value);
   const sourceIds = new Set(sources.map((source) => String(source.id).toUpperCase()));
-  const tokenPattern = /(\*\*[^*]+\*\*|`[^`]+`|\*[^*\n]+\*|\[(S\d+)\])/gi;
+  const tokenPattern = /(\\[\\`*_{}\[\]<>|#]|\*\*[^\n]+?\*\*|__(?=\S)[^\n]+?__|`[^`]+`|\*[^*\n]+\*|(?<!\w)_[^_\n]+_(?!\w)|\[(S\d+)\])/gi;
   let cursor = 0;
   for (const match of text.matchAll(tokenPattern)) {
     if (match.index > cursor) parent.append(document.createTextNode(text.slice(cursor, match.index)));
     const token = match[0];
-    if (token.startsWith("**")) {
+    if (token.startsWith("\\")) {
+      parent.append(document.createTextNode(token.slice(1)));
+    } else if (token.startsWith("**") || token.startsWith("__")) {
       const strong = document.createElement("strong");
-      strong.textContent = token.slice(2, -2);
+      appendInline(strong, token.slice(2, -2), sources);
       parent.append(strong);
     } else if (token.startsWith("`")) {
       const code = document.createElement("code");
       code.textContent = token.slice(1, -1);
       parent.append(code);
-    } else if (token.startsWith("*")) {
+    } else if (token.startsWith("*") || token.startsWith("_")) {
       const emphasis = document.createElement("em");
-      emphasis.textContent = token.slice(1, -1);
+      appendInline(emphasis, token.slice(1, -1), sources);
       parent.append(emphasis);
     } else {
       const sourceId = match[2].toUpperCase();
@@ -831,7 +880,7 @@ function isTableSeparator(line) {
 
 function startsBlock(lines, index) {
   const line = lines[index] || "";
-  return /^#{1,4}\s+/.test(line)
+  return /^#{1,6}\s+/.test(line)
     || /^```/.test(line.trim())
     || /^\s*[-*]\s+/.test(line)
     || /^\s*\d+\.\s+/.test(line)
@@ -868,9 +917,9 @@ function renderMarkdown(value, sources) {
       continue;
     }
 
-    const headingMatch = /^(#{1,4})\s+(.+)$/.exec(line);
+    const headingMatch = /^(#{1,6})\s+(.+)$/.exec(line);
     if (headingMatch) {
-      const level = Math.min(headingMatch[1].length + 1, 4);
+      const level = headingMatch[1].length;
       const heading = document.createElement(`h${level}`);
       appendInline(heading, headingMatch[2], sources);
       container.append(heading);
@@ -884,7 +933,8 @@ function renderMarkdown(value, sources) {
       const rows = [];
       while (index < lines.length && /^\s*\|/.test(lines[index])) {
         const cells = splitTableRow(lines[index]);
-        if (cells.length === headerCells.length) rows.push(cells);
+        while (cells.length < headerCells.length) cells.push("");
+        rows.push(cells);
         index += 1;
       }
       const wrapper = document.createElement("div");
@@ -970,7 +1020,7 @@ function renderMarkdown(value, sources) {
 
 function sourceTitle(source) {
   const docType = source.doc_type === "10K" ? "10-K" : (source.doc_type || "Document");
-  return `${source.id} · ${source.ticker || "Unknown"} ${source.fiscal_year || ""} ${docType}`.trim();
+  return `${source.display_id || source.id} · ${source.ticker || "Unknown"} ${source.fiscal_year || ""} ${docType}`.trim();
 }
 
 function openEvidence(sources, targetId = null) {
@@ -1086,10 +1136,15 @@ function parseEventFrame(frame) {
     if (line.startsWith("data:")) dataLines.push(line.slice(5).trimStart());
   }
   if (!dataLines.length) return null;
-  return { event, data: JSON.parse(dataLines.join("\n")) };
+  try {
+    return { event, data: JSON.parse(dataLines.join("\n")) };
+  } catch {
+    throw new ApiClientError("Received a malformed response event from the server.");
+  }
 }
 
 async function streamChat(payload, signal) {
+  const started = performance.now();
   const response = await fetch("/api/chat/stream", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -1124,9 +1179,22 @@ async function streamChat(payload, signal) {
       }
       boundary = buffer.indexOf("\n\n");
     }
-    if (done) break;
+    if (done) {
+      if (buffer.trim() && !buffer.trimStart().startsWith(":")) {
+        const parsed = parseEventFrame(buffer);
+        if (parsed?.event === "stage") setStage(parsed.data);
+        if (parsed?.event === "result") finalResult = parsed.data;
+        if (parsed?.event === "error") {
+          const error = parsed.data?.error;
+          const reference = error?.trace_id ? ` Reference: ${error.trace_id}.` : "";
+          throw new ApiClientError(`${error?.message || "The stream failed."}${reference}`, error);
+        }
+      }
+      break;
+    }
   }
   if (!finalResult) throw new ApiClientError("The response ended before a final result arrived.");
+  finalResult.metrics = { ...finalResult.metrics, client_latency_ms: performance.now() - started };
   return finalResult;
 }
 
@@ -1134,6 +1202,7 @@ function requestPayload(question, chat, history) {
   const filters = readFilters();
   return {
     index_version: filters.index_version,
+    conversation_id: chat.id,
     question,
     history: history.slice(-24).map((message) => ({
       role: message.role,
@@ -1194,6 +1263,7 @@ async function submitQuestion(question, { retry = false } = {}) {
       role: "assistant",
       content: String(result.answer || ""),
       decision: String(result.decision || "response"),
+      answer_format: result.answer_format || null,
       sources: Array.isArray(result.sources) ? result.sources : [],
       trace: result.trace || null,
       metrics: cleanMetrics(result.metrics),
@@ -1244,7 +1314,11 @@ function applyTheme(theme) {
   const allowed = new Set(["system", "light", "dark"]);
   state.theme = allowed.has(theme) ? theme : "system";
   document.documentElement.dataset.theme = state.theme;
-  localStorage.setItem(THEME_KEY, state.theme);
+  try {
+    localStorage.setItem(THEME_KEY, state.theme);
+  } catch {
+    // Storage may be unavailable in strict privacy contexts.
+  }
   const themeDetails = {
     system: { label: "System", icon: "\u263c" },
     light: { label: "Light", icon: "\u2600" },
@@ -1256,7 +1330,7 @@ function applyTheme(theme) {
   for (const button of elements.themeChoices) {
     const active = button.dataset.themeChoice === state.theme;
     button.classList.toggle("active", active);
-    button.setAttribute("aria-pressed", String(active));
+    button.setAttribute("aria-checked", String(active));
   }
 }
 
@@ -1277,7 +1351,11 @@ function setSidebarCollapsed(collapsed) {
   elements.appShell.classList.toggle("sidebar-collapsed", collapsed);
   elements.collapseSidebar.setAttribute("aria-expanded", String(!collapsed));
   elements.collapseSidebar.setAttribute("aria-label", collapsed ? "Expand sidebar" : "Collapse sidebar");
-  localStorage.setItem(SIDEBAR_KEY, String(collapsed));
+  try {
+    localStorage.setItem(SIDEBAR_KEY, String(collapsed));
+  } catch {
+    // Storage may be unavailable in strict privacy contexts.
+  }
 }
 
 function openMobileSidebar() {
@@ -1431,7 +1509,7 @@ function bindEvents() {
 
 function initialize() {
   applyTheme(state.theme);
-  setSidebarCollapsed(localStorage.getItem(SIDEBAR_KEY) === "true");
+  setSidebarCollapsed(safeStorageGet(SIDEBAR_KEY) === "true");
   loadHistory();
   bindEvents();
   renderHistory();

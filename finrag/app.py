@@ -16,7 +16,6 @@ st.markdown(
     <style>
     .block-container {max-width: 1120px; padding-top: 1.5rem;}
     [data-testid="stSidebar"] {border-right: 1px solid #d7dce2;}
-    .scope-line {color: #4b5563; font-size: 0.9rem; margin-bottom: 1rem;}
     </style>
     """,
     unsafe_allow_html=True,
@@ -77,10 +76,12 @@ with st.sidebar:
         "Index version", value=os.getenv("FINRAG_INDEX_VERSION", "")
     ).strip()
     service = None
+    service_error = None
     if index_version:
         try:
             service = get_service(index_version)
         except Exception as error:
+            service_error = error
             st.error(f"Cannot open index: {error}")
     keys = service.available_keys if service else set()
     st.selectbox(
@@ -128,10 +129,7 @@ if not index_version:
     st.info("Enter an index version in the sidebar after running ingestion.")
     st.stop()
 
-try:
-    service = get_service(index_version)
-except Exception as error:
-    st.error(f"FinRAG could not open the selected index: {error}")
+if service_error is not None or service is None:
     st.stop()
 
 for message in st.session_state.messages:
@@ -166,6 +164,8 @@ if question:
                 )
             except Exception as error:
                 result = None
+                if st.session_state.messages and st.session_state.messages[-1].get("role") == "user":
+                    st.session_state.messages.pop()
                 st.error(f"The request could not be completed: {error}")
 
         if result is not None:

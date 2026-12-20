@@ -9,7 +9,6 @@ from src.app.chat_service import ChatService
 from src.config import ACTIVE_INDEX_VERSION, DEBUG_TRACES, normalize_index_version
 from src.constants import COMPANY_NAMES
 
-
 LOGGER = logging.getLogger(__name__)
 ServiceFactory = Callable[..., ChatService]
 
@@ -35,7 +34,7 @@ class ServiceManager:
         index_versions: tuple[str, ...] | list[str] | None = None,
         allow_traces: bool | None = None,
     ) -> None:
-        versions = tuple(index_versions or configured_index_versions())
+        versions = tuple(configured_index_versions() if index_versions is None else index_versions)
         if not versions:
             raise ValueError("At least one index version must be configured.")
         self.index_versions = tuple(
