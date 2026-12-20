@@ -108,14 +108,17 @@ Last recorded full offline `pytest` run: **6 November 2026**, application source
   test traffic was allowed. The sandbox run hit Windows temporary-folder access
   errors; the rerun outside the sandbox passed with the same network restrictions.
 
-Phase 1–2 portfolio cleanup and P0/P1 bug fixes: **20 December 2026** (working tree on `langgraph-experiment` after `80ae81c`):
+Phase 1–2 portfolio cleanup, P0/P1 bug fixes, and modular splits (S1–S5): **20 December 2026** (on `langgraph-experiment`):
 
-- `tests` plus `fine_tuning/dataset_factory/tests` (with `pytest==9.1.1` from `finrag/requirements-dev.txt`, tracing disabled): **759 passed**, **70 subtests passed**, **48 deprecation warnings** in **18.71s**.
-- `compileall -q backend src evals examples scripts tests fine_tuning app.py ingest_documents.py`: exit 0.
-- `pip check`: no broken requirements.
-- `ruff check finrag --statistics` baseline: 201 style/lint findings (147 auto-fixable, mainly `I001` unsorted imports), 0 syntax/undefined-name errors.
+- `backend/` split into `errors.py`, `trace_sanitizer.py`, `scope_validation.py`, `request_runner.py`, and thin `main.py` (`f0030f9`).
+- `src/app/` extracted `query_logger.py`, `agent_trace_adapter.py`, and `index_loader.py` from `chat_service.py` (`edbd531`).
+- `src/agent/` extracted `tool_schemas.py` and `runtime_state.py` from `tools.py` (`5011393`).
+- `src/generation/evidence/` extracted `models.py`, `text_passages.py`, and `scope_checks.py` from `evidence_answer.py` while keeping all 4 test-patched symbols on `evidence_answer.py`.
+- Added MIT `LICENSE`, automatic `Data/` / `data/` fallback resolution in `src/config.py` and `fine_tuning/dataset_factory/cli.py`, sorted imports (`I001`) in `backend/models.py`, `backend/service_manager.py`, and `src/app/answer_cache.py`, and added scoped `ruff check` (run from repo root against `pyproject.toml`) + `examples scripts` byte-compilation to `.github/workflows/ci.yml`.
+- `tests` plus `fine_tuning/dataset_factory/tests` (with `pytest==9.1.1` from `finrag/requirements-dev.txt`, tracing disabled): **759 passed**, **70 subtests passed**, **48 deprecation warnings** in **11.69s**.
+- `compileall` and `pip check`: exit 0 with no broken requirements.
+- `ruff check --config pyproject.toml` on all refactored modules (`finrag/backend`, `finrag/src/app`, `finrag/src/agent/tool_schemas.py`, `finrag/src/agent/runtime_state.py`, `finrag/src/agent/tools.py`, `finrag/src/generation/evidence`, `finrag/src/generation/evidence_answer.py`): **0 errors**.
 - Markdown relative-link check across 37 tracked `.md` files: **0 broken links**.
-- Direct assertions verified fixes in `value_normalizer.py`, `calculator.py`, `citations.py`, `evidence_answer.py`, `backend/main.py`, `gold_builder/builder.py`, and `backend/service_manager.py`.
 - Limits: `node` is not installed locally to run `node --check` on `frontend/app.js`; no provider-backed live evaluation, RAGAS scoring, or training benchmark was run.
 
 These results describe the source and environment tested here. A new PC still

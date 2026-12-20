@@ -17,8 +17,13 @@ from src.pricing import load_prices
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
 
-SOURCE_DATA_DIR = BASE_DIR / "Data"
-RUNTIME_DATA_DIR = BASE_DIR / "data"
+
+def _resolve_data_dir(preferred: Path, fallback: Path) -> Path:
+    return preferred if preferred.exists() or not fallback.exists() else fallback
+
+
+SOURCE_DATA_DIR = _resolve_data_dir(BASE_DIR / "Data", BASE_DIR / "data")
+RUNTIME_DATA_DIR = _resolve_data_dir(BASE_DIR / "data", BASE_DIR / "Data")
 INDEXES_DIR = RUNTIME_DATA_DIR / "indexes"
 LOGS_DIR = RUNTIME_DATA_DIR / "logs"
 

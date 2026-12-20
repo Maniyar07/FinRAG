@@ -5,7 +5,6 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-
 INDEX_VERSION_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 TICKER_RE = re.compile(r"^[A-Z0-9.]{1,10}$")
 YEAR_RE = re.compile(r"^(?:19|20)\d{2}$")

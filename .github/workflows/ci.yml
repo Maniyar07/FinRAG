@@ -34,8 +34,20 @@ jobs:
       - name: Verify dependency integrity
         run: python -m pip check
 
+      - name: Lint refactored core modules
+        working-directory: .
+        run: |
+          python -m ruff check --config pyproject.toml \
+            finrag/backend \
+            finrag/src/app \
+            finrag/src/agent/tool_schemas.py \
+            finrag/src/agent/runtime_state.py \
+            finrag/src/agent/tools.py \
+            finrag/src/generation/evidence \
+            finrag/src/generation/evidence_answer.py
+
       - name: Byte-compile application modules
-        run: python -m compileall -q backend src evals tests app.py ingest_documents.py
+        run: python -m compileall -q backend src evals examples scripts tests app.py ingest_documents.py
 
       - name: Run offline unit and API tests
         env:

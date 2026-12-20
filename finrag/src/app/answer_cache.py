@@ -1,11 +1,11 @@
 """Bounded reuse of validated answers within one immutable index service."""
 
 from collections import OrderedDict
+from collections.abc import Callable
 from concurrent.futures import Future, wait
 from copy import deepcopy
 from threading import Lock
 from time import monotonic
-from collections.abc import Callable
 
 from src.generation.answer_guardrails import validate_answer_payload
 from src.request_runtime import RequestAborted, check_request

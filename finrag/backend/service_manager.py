@@ -9,7 +9,6 @@ from src.app.chat_service import ChatService
 from src.config import ACTIVE_INDEX_VERSION, DEBUG_TRACES, normalize_index_version
 from src.constants import COMPANY_NAMES
 
-
 LOGGER = logging.getLogger(__name__)
 ServiceFactory = Callable[..., ChatService]
 

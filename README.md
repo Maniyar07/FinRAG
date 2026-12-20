@@ -62,7 +62,7 @@ if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 Open <http://127.0.0.1:8000> (or run the Streamlit interface with `.\.venv\Scripts\python.exe -m streamlit run app.py`).
 
 - **Restoring saved indexes:** Source PDFs/HTMLs are tracked under `finrag/Data/`; persisted indexes (default `phase1-v2`: MSFT/TSLA, 2024/2025, 10-K/transcript) are restored per [docs/handover-restore.md](docs/handover-restore.md).
-- **Linux/macOS casing note:** See the `Data/` symlink instruction in [finrag/README.md](finrag/README.md#quick-start) before starting the server on case-sensitive filesystems.
+- **Linux/macOS casing:** `src/config.py` and `fine_tuning/dataset_factory/cli.py` automatically fall back between `Data/` and `data/` on case-sensitive filesystems; see [finrag/README.md](finrag/README.md#quick-start) if you prefer a custom symlink layout.
 
 ### API Endpoints
 
@@ -80,7 +80,7 @@ Full contracts: [docs/api.md](docs/api.md).
 
 ## Verification Status
 
-Latest offline suite (**20 December 2026**, `langgraph-experiment` after `80ae81c` — see [CURRENT_STATE.md](CURRENT_STATE.md)):
+Latest offline suite (**20 December 2026**, `langgraph-experiment` — see [CURRENT_STATE.md](CURRENT_STATE.md)):
 
 - **759 passed**, **70 subtests passed**, **48 deprecation warnings** across `finrag/tests` and `finrag/fine_tuning/dataset_factory/tests` (tracing disabled; fixtures/controlled providers).
 - Run locally with:
@@ -118,9 +118,10 @@ $env:LANGCHAIN_TRACING_V2 = "false"
 
 ```text
 FinRAG/
-├── .github/workflows/ci.yml   Offline CI (compileall, pip check, pytest)
+├── .github/workflows/ci.yml   Offline CI (pip check, ruff lint gate, compileall, pytest)
 ├── docs/                      API, architecture, observability, handover, RFC & archive/
 ├── pyproject.toml             Ruff lint/format config
+├── LICENSE                    MIT License
 ├── finrag/
 │   ├── backend/               FastAPI app, strict Pydantic contracts, lifecycle manager
 │   ├── frontend/              Vanilla HTML/CSS/JS UI (zero innerHTML, strict CSP)
@@ -128,6 +129,7 @@ FinRAG/
 │   ├── evals/                 RAGAS harness, routing eval, gold builder & regression sets
 │   ├── examples/              Runnable offline FastAPI learning demo
 │   ├── fine_tuning/           Separate dataset factory, QLoRA trainer, tracking & reports
+│   ├── scripts/               Manual live smoke script
 │   ├── tests/                 Offline regression and API contract suite
 │   ├── Data/                  Tracked source 10-K PDFs and transcript HTMLs (indexes gitignored)
 │   ├── app.py                 Streamlit UI entry point
@@ -135,3 +137,18 @@ FinRAG/
 ├── AGENTS.md
 └── CURRENT_STATE.md
 ```
+
+---
+
+## Engineering Decisions
+
+- **Why deterministic routing instead of free-form ReAct tool calling:** Scope resolution and tool transitions follow explicit Python policy so queries stay locked to validated companies, fiscal years, and document types with zero routing LLM calls.
+- **Why `Decimal` over validated fact IDs:** Financial arithmetic refuses unverified LLM numbers and preserves unit, scale, period, and table row/column provenance from source documents.
+- **Why modular vertical slices (`backend/`, `src/app/`, `src/agent/`, `src/generation/evidence/`):** Oversized orchestrators were split into focused modules (error mapping, trace sanitizing, scope validation, request execution, index loading, tool schemas, runtime state, evidence models/passages/scope checks) while keeping public module contracts and test patch points intact.
+- **Why immutable versioned indexes:** Each corpus build writes Qdrant vectors, parent JSON records, lexical JSONL, and a SHA-256 `manifest.json` under an isolated index version so live indexes are never partially overwritten.
+
+---
+
+## License
+
+Released under the [MIT License](LICENSE).
