@@ -13,6 +13,10 @@ from fine_tuning.inference.benchmark_endpoint import (
 )
 
 
+@pytest.mark.skipif(
+    not DEFAULT_DATASET.is_file(),
+    reason="Optional local fine-tuning split (fine_tuning/work/sft_final_800/test.jsonl) is not tracked in Git.",
+)
 def test_held_out_split_and_gold_format():
     examples = load_examples(DEFAULT_DATASET, 40)
     assert len(examples) == 40
