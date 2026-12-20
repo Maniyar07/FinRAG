@@ -146,8 +146,8 @@ or evaluator process before testing the updated code.
 
 Artifacts:
 
-- [New regression module](../tests/test_release_contract_regressions.py).
-- [Full-suite log](results/release_contracts_full_20261028.log) and [JUnit XML](results/release_contracts_full_20261028.junit.xml).
-- [Saved-data replay results](results/release_contract_replay_20261028.json) and [replay script](results/replay_release_contracts_20261028.py).
-- [Before-change snapshot manifest](results/priorities_before_20261028/manifest.json).
-- [Implementation verification summary](results/release_contracts_20261028.summary.json).
+- [New regression module](../../../finrag/tests/test_release_contract_regressions.py).
+- [Full-suite log](../../../finrag/evals/results/release_contracts_full_20261028.log) and [JUnit XML](../../../finrag/evals/results/release_contracts_full_20261028.junit.xml).
+- [Saved-data replay results](../../../finrag/evals/results/release_contract_replay_20261028.json) and [replay script](../../../finrag/evals/results/replay_release_contracts_20261028.py).
+- [Before-change snapshot manifest](../../../finrag/evals/results/priorities_before_20261028/manifest.json).
+- [Implementation verification summary](../../../finrag/evals/results/release_contracts_20261028.summary.json).

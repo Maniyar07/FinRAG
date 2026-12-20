@@ -12,7 +12,13 @@ SOURCE_LIST_RE = re.compile(
 
 
 def _document_label(value: object) -> str:
-    return "10-K" if str(value) == "10K" else "Transcript"
+    raw = str(value or "").strip()
+    normalized = raw.upper().replace("-", "")
+    if normalized == "10K":
+        return "10-K"
+    if normalized == "TRANSCRIPT":
+        return "Transcript"
+    return raw or "Document"
 
 
 def citation_label(source: dict) -> str:

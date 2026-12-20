@@ -5,11 +5,10 @@ contracts and serves the vanilla frontend from the same origin. Retrieval, reran
 compression, generation, guardrails, and persisted indexes remain in `src/`.
 
 For installation, ingestion, architecture, configuration, and evaluation, see the
-main [`README.md`](README.md).
+main [`finrag/README.md`](../finrag/README.md).
 
-For a step-by-step explanation of request handling, startup, validation, threads,
-and streaming, use the [`FastAPI learning guide`](FASTAPI_LEARNING_GUIDE.md) and its
-[`runnable request lab`](fastapi_learning_lab.py).
+For a runnable offline request walkthrough using a fake `ChatService`, see
+[`finrag/examples/fastapi_learning_lab.py`](../finrag/examples/fastapi_learning_lab.py).
 
 ## Start the server
 
@@ -51,9 +50,15 @@ shutdown. If omitted, only `FINRAG_INDEX_VERSION` is served.
   "status": "ok",
   "service_ready": true,
   "default_index": "phase1-v2",
-  "index_count": 2
+  "index_count": 2,
+  "langsmith_tracing_enabled": false,
+  "langsmith_api_key_configured": false,
+  "langsmith_project": "FinRAG"
 }
 ```
+
+When the service manager is not ready, `/api/health` returns HTTP `503` with the
+standard error envelope.
 
 ### `GET /api/catalogue`
 
@@ -124,7 +129,7 @@ A successful response has this shape:
 ```
 
 The decision can be `answered`, `clarify`, `scope_conflict`, `data_unavailable`,
-`out_of_scope`, `insufficient_evidence`, or `error`.
+`out_of_scope`, `insufficient_evidence`, `validation_failed`, or `error`.
 
 When `decision` is `clarify`, the response can contain a bounded
 `pending_clarification` object. Send it unchanged with the next short scope reply
@@ -148,6 +153,10 @@ event: stage
 data: {"stage":"finrag_pipeline","message":"Resolving scope and retrieving grounded evidence"}
 
 : heartbeat
+
+id: 3
+event: stage
+data: {"stage":"response_ready","message":"Grounded response ready"}
 
 id: 4
 event: result
@@ -191,8 +200,9 @@ Retrieval traces are returned only when both conditions are true:
 2. the server sets `FINRAG_DEBUG_TRACES=true`.
 
 The API returns an explicit safe-field projection. It excludes API keys, prompts,
-questions, retrieval queries, complete model context, generation previews, and
-tracebacks. Local server-side query logs are written to `Data/logs/query_traces.jsonl`
+questions, complete model context, generation previews, and tracebacks (tool-call
+diagnostic arguments may include compact search-query strings when debug traces are
+enabled). Local server-side query logs are written to `Data/logs/query_traces.jsonl`
 on Windows (the configured path is `data/logs/`).
 
 ## CORS and response security
@@ -210,7 +220,8 @@ Security Policy to every response.
 
 ## Frontend state and rendering
 
-Conversation history and theme preferences are stored only in browser `localStorage`.
+Conversation history, theme preferences, and sidebar collapsed state are stored only
+in browser `localStorage`.
 There is no document upload, prompt editor, or model selector. Markdown and evidence
 are rendered through DOM construction and text nodes rather than trusting
 model-produced HTML.
@@ -226,13 +237,13 @@ API retains chat-only `estimated_cost_usd`, adds `total_token_cost_usd` and
 `known_token_cost_usd`, and exposes `cost_complete`, `cost_issues` and a
 `pricing_revision`. An incomplete total stays unavailable; a known chat-only
 estimate is labelled as such. Configure rates and run concurrent HTTP evaluation
-using the [evaluation guide](evals/README.md).
+using the [evaluation guide](../finrag/evals/README.md).
 
 ## Verify the API layer
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest tests\test_fastapi.py -q
-.\.venv\Scripts\python.exe -m compileall -q backend frontend
+.\.venv\Scripts\python.exe -m compileall -q backend src
 ```
 
 The FastAPI tests inject a fake service and do not access cloud APIs or real indexes.

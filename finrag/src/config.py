@@ -30,7 +30,6 @@ LANGSMITH_TRACING_ENABLED = os.getenv(
 ).strip() == "true"
 LANGSMITH_API_KEY_CONFIGURED = bool(os.getenv("LANGSMITH_API_KEY", "").strip())
 LANGSMITH_PROJECT = os.getenv("LANGSMITH_PROJECT", "FinRAG").strip() or "FinRAG"
-LANGSMITH_ENDPOINT = os.getenv("LANGSMITH_ENDPOINT", "").strip() or None
 
 COLLECTION_NAME = os.getenv("FINRAG_QDRANT_COLLECTION", "finrag_documents")
 EMBEDDING_MODEL = os.getenv("FINRAG_EMBEDDING_MODEL", "text-embedding-3-small")

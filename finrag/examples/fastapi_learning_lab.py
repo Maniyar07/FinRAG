@@ -1,6 +1,6 @@
 r"""Observe FinRAG's real FastAPI routes with a small teaching service.
 
-Run from finrag/: .\.venv\Scripts\python.exe fastapi_learning_lab.py
+Run from finrag/: .\.venv\Scripts\python.exe examples\fastapi_learning_lab.py
 The service below does not open financial indexes or call model providers.
 """
 
@@ -9,30 +9,26 @@ from __future__ import annotations
 import json
 import os
 
-# This setting applies only to this lab process, including imports that read .env.
-os.environ["LANGSMITH_TRACING"] = "false"
-
-from fastapi.testclient import TestClient
-
-from backend.main import create_app
-from src.schemas import ChatResult, Decision
-
 
 class TeachingChatService:
     """Keep the same interface as ChatService; make its work visible."""
 
     def __init__(self, *, index_version: str) -> None:
+        from src.schemas import ChatResult, Decision
+
+        self._chat_result = ChatResult
+        self._decision = Decision
         self.index_version = index_version
         self.available_keys = {("MSFT", "2024", "10K")}
         self.calls = 0
         print(f"  STARTUP: created one service for {index_version}")
 
-    def ask(self, question: str, **kwargs) -> ChatResult:
+    def ask(self, question: str, **kwargs):
         self.calls += 1
         print(f"  SERVICE CALL {self.calls}: question={question!r}")
         print(f"  SERVICE INPUT: ui_scope={kwargs['ui_scope']}")
-        return ChatResult(
-            decision=Decision.ANSWERED,
+        return self._chat_result(
+            decision=self._decision.ANSWERED,
             answer="Lab response: the validated request reached service.ask().",
             scope=kwargs["ui_scope"],
             trace={"trace_id": kwargs["trace_id"]},
@@ -43,6 +39,13 @@ class TeachingChatService:
 
 
 def main() -> None:
+    # This setting applies only to this lab process, including imports that read .env.
+    os.environ["LANGSMITH_TRACING"] = "false"
+
+    from fastapi.testclient import TestClient
+
+    from backend.main import create_app
+
     app = create_app(
         service_factory=TeachingChatService,
         index_versions=["learning-index"],

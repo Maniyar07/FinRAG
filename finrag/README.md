@@ -27,8 +27,8 @@ when retrieval is weak.
 
 ## Contents
 
-- [Manager presentation and project walkthrough](PROJECT_WALKTHROUGH.md)
-- [Version 2 technical design](TECHNICAL_DESIGN_DOCUMENT_V2.md)
+- [Manager presentation and project walkthrough](../docs/architecture-walkthrough.md)
+- [Version 2 technical design](../docs/rfc-v2-design.md)
 - [Highlights](#highlights)
 - [Bundled corpus and indexes](#bundled-corpus-and-indexes)
 - [Quick start](#quick-start)
@@ -37,7 +37,7 @@ when retrieval is weak.
 - [Adding documents and building an index](#adding-documents-and-building-an-index)
 - [API](#api)
 - [Configuration](#configuration)
-- [Observability](OBSERVABILITY.md)
+- [Observability](../docs/observability.md)
 - [Project structure](#project-structure)
 - [Testing and evaluation](#testing-and-evaluation)
 - [Troubleshooting](#troubleshooting)
@@ -72,7 +72,7 @@ when retrieval is weak.
 
 ## Bundled corpus and indexes
 
-The [handover release](../HANDOVER.md) supplies saved immutable indexes, including
+The [handover release](../docs/handover-restore.md) supplies saved immutable indexes, including
 the following documented corpora. Source documents are tracked in Git; persisted
 indexes must be restored from the release archives before querying a fresh clone.
 
@@ -428,7 +428,7 @@ inherited fields, sanitized source metadata, evidence text, and request/trace ID
 `/api/chat/stream` streams processing status rather than LLM tokens.
 
 Full request/response behavior is documented in
-[`README_FASTAPI.md`](README_FASTAPI.md).
+[`docs/api.md`](../docs/api.md).
 
 ## Configuration
 
@@ -455,7 +455,7 @@ Full request/response behavior is documented in
 | `LANGSMITH_ENDPOINT` | No | SDK default | Optional regional or self-hosted LangSmith endpoint |
 | `FINRAG_CORS_ORIGINS` | No | empty | Exact comma-separated origins for a separate trusted frontend |
 
-See [Observability](OBSERVABILITY.md) for trace contents, pipeline spans, and a
+See [Observability](../docs/observability.md) for trace contents, pipeline spans, and a
 debugging workflow. `FINRAG_DEBUG_TRACES` controls local/UI diagnostics; it is
 independent of LangSmith tracing.
 
@@ -567,7 +567,7 @@ Complete table requests use the graph's statement lookup tool over indexed filin
 content. Tables are rendered from indexed HTML with row/column span handling and
 explicit column/row completeness checks. Completeness refers to the selected
 indexed table, not the original PDF. Unavailable evidence produces a partial
-answer or validation failure. See [the implementation notes](REMAINING_FIXES.md)
+answer or validation failure. See [the archived implementation notes](../docs/archive/REMAINING_FIXES.md)
 for runtime controls, usage tracking, and validation limits.
 
 ### Optional Cohere reranking
@@ -611,11 +611,11 @@ finrag/
 │   ├── MSFT/ and TSLA/            current source documents
 │   ├── indexes/<version>/         Qdrant, parents, lexical records, manifest
 │   └── logs/query_traces.jsonl    local request traces
-├── evals/                         RAGAS dataset, runner, audit, and results
+├── evals/                         RAGAS dataset, runner, routing eval, and gold builder
 ├── tests/                         deterministic regression tests
 ├── app.py                         Streamlit entry point
 ├── ingest_documents.py            immutable index builder
-├── evaluate.py                    routing-policy evaluation for a CSV suite
+├── examples/                      runnable offline FastAPI teaching demo
 ├── requirements.txt               runtime dependencies
 └── requirements-eval.txt          optional evaluation dependencies
 ```
@@ -683,7 +683,7 @@ configuration and measurement boundaries.
 To evaluate only routing policy against your own CSV suite:
 
 ```powershell
-.\.venv\Scripts\python.exe evaluate.py --suite path\to\eval_questions.csv
+.\.venv\Scripts\python.exe evals\evaluate_routing.py --suite path\to\eval_questions.csv
 ```
 
 ## Troubleshooting

@@ -10,7 +10,7 @@ and regression guidance for FinRAG. Generated run outputs belong under
 - `ragas_gold.json`: the smaller default source-grounded evaluation set.
 - `evaluate_ragas.py`: end-to-end retrieval and generation evaluation.
 - `MANUAL_REGRESSION_QUESTIONS.md`: 30-question manual end-to-end checklist.
-- `gold_audit.md`: provenance and corrections for the gold set.
+- `gold_audit.md` (archived at [`../../docs/archive/gold_audit.md`](../../docs/archive/gold_audit.md)): provenance and corrections for the early gold set.
 - `REGRESSION_CHECKLIST.md`: checks required before accepting pipeline changes.
 - `../requirements-eval.txt`: evaluation-only dependencies.
 
@@ -86,7 +86,7 @@ Generated reports remain under `evals/results/` and should not be committed.
 ## Measure the running application
 
 The default transport calls `ChatService.ask` directly. To include the HTTP path,
-start the application separately (see [`README_FASTAPI.md`](../README_FASTAPI.md))
+start the application separately (see [`docs/api.md`](../../docs/api.md))
 and pass its base URL. This reuses the running service and its real request queue;
 it does not initialize a second local index or change retrieval or generation.
 
@@ -187,7 +187,7 @@ tools, hosting, taxes and provider billing adjustments are outside this total.
 
 ## Comparison quality acceptance
 
-See the [comparison diagnosis and acceptance protocol](COMPARISON_ACCEPTANCE_2026_10_26.md)
+See the [comparison diagnosis and acceptance protocol](../../docs/archive/evals/COMPARISON_ACCEPTANCE_2026_10_26.md)
 for the saved failure analysis and recovery rules. `accept_comparisons.py` prepares
 a zero-request plan by default:
 
@@ -234,6 +234,6 @@ and out of commits.
 
 The twelve-case filing/transcript regression dataset is
 [`query_varieties_regression.json`](query_varieties_regression.json). Read the
-[`24 October repair review`](FIX_REVIEW_2026_10_24.md) for verified changes, the
+[`24 October repair review`](../../docs/archive/evals/FIX_REVIEW_2026_10_24.md) for verified changes, the
 active repaired transcript index, both authorized 12-request ledgers and
 outstanding live acceptance checks.

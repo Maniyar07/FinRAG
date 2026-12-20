@@ -320,7 +320,7 @@ class StructuredDocumentLookup:
                         r"\b(?:year|quarter|period)\s+ended[^.;]*?\b((?:19|20)\d{2})\b", title + " " + unit, re.I))),
                 }
                 answer = f"## {title}\n\n{unit}\n\n{markdown}\n\n[S1]" if unit else f"## {title}\n\n{markdown}\n\n[S1]"
-                score = (len(matched) / len(requested_terms), len(matched) / len(title_terms))
+                score = (len(matched) / len(requested_terms), len(matched) / len(title_terms) if title_terms else 0.0)
                 candidate = (score, DirectAnswer(answer, [source], "exact_table"))
                 if markdown not in candidates or score > candidates[markdown][0]:
                     candidates[markdown] = candidate
@@ -455,11 +455,15 @@ class StructuredDocumentLookup:
                         for cell in cells
                         if " ".join(cell.stripped_strings)
                     ]
+                    try:
+                        colspan = int(cells[0].get("colspan", "1") or "1")
+                    except (TypeError, ValueError):
+                        colspan = 1
                     if (
                         label
                         and len(nonempty) == 1
                         and (
-                            int(cells[0].get("colspan", "1") or "1") > 1
+                            colspan > 1
                             or all(
                                 len(values) <= column or not values[column]
                                 for columns in resolved_columns.values() for column in columns

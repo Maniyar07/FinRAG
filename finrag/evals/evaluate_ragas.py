@@ -884,6 +884,7 @@ def _generate_row(service: Any, record: dict[str, Any]) -> dict[str, Any]:
             row["errors"].insert(0, failure)
             row["decision_match"] = False
             row["passed"] = False
+            row["generation_passed"] = False
         finally:
             generation_latency_ms = round((perf_counter() - started) * 1000, 2)
             row["generation_latency_ms"] = generation_latency_ms
@@ -893,7 +894,7 @@ def _generate_row(service: Any, record: dict[str, Any]) -> dict[str, Any]:
                 row["http_status"] = service.http_status
                 row["client_latency_ms"] = generation_latency_ms
                 row["server_latency_ms"] = server.get("latency_ms") if server else None
-                row["queue_latency_ms"] = server.get("stages", {}).get("finrag.api_queue", {}).get("latency_ms") if server else None
+                row["queue_latency_ms"] = ((server.get("stages") or {}).get("finrag.api_queue") or {}).get("latency_ms") if server else None
                 row["llm_usage"] = server
             else:
                 row["transport"] = "service"

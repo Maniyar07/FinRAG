@@ -247,7 +247,16 @@ class FinancialCalculator:
                 numerator.value_type == ValueType.CURRENCY
                 and denominator.value_type == ValueType.COUNT
             ):
-                result_unit = "per_share"
+                denom_text = " ".join(
+                    str(part or "")
+                    for part in (
+                        denominator.normalized_unit,
+                        denominator.raw_value,
+                        getattr(denominator, "unit", None),
+                        getattr(denominator, "metric", None),
+                    )
+                ).casefold()
+                result_unit = "per_share" if "share" in denom_text else "per_unit"
                 currency = numerator.currency
                 scale = None
             else:

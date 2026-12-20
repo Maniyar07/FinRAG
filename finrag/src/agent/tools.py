@@ -22,10 +22,9 @@ from src.financial.calculator import CalculationRequest, FinancialCalculator
 from src.financial.fact_pipeline import FinancialFactPipeline
 from src.financial.metric_terms import (
     canonicalize_financial_metric,
-    is_metric_match,
     normalize_financial_term,
 )
-from src.financial.coverage import fact_coverage, fact_matches_requirement
+from src.financial.coverage import fact_coverage
 from src.financial.models import FactValidationResult, RejectedFinancialFact, ValidatedFinancialFact, ValueType
 from src.generation.evidence_answer import RequirementAnswer, render_evidence_answer, resolve_evidence_answers
 from src.retrieval.hybrid_retriever import HybridRetriever

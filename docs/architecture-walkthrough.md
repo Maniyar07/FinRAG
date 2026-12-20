@@ -8,7 +8,7 @@
 Start with [CURRENT_STATE.md](../CURRENT_STATE.md) for the reviewed implementation
 and verification boundary. This guide explains the current request path while
 retaining the explicitly historical 60-question evaluation below. The
-[Version 2 design](TECHNICAL_DESIGN_DOCUMENT_V2.md) describes proposed integration
+[Version 2 design](rfc-v2-design.md) describes proposed integration
 work; a design entry does not establish that a feature is implemented.
 
 ## 1. Executive summary
@@ -103,7 +103,7 @@ adviser or a live-market terminal.
 ## 5. Current corpus and index versions
 
 The source documents are tracked in Git. Restore persisted indexes from the
-handover release using [HANDOVER.md](../HANDOVER.md); they are not supplied by a
+handover release using [docs/handover-restore.md](handover-restore.md); they are not supplied by a
 plain clone. These counts describe the documented saved index versions:
 
 | Index | Companies | Years | Document types | Sources | Parent chunks | Child chunks |
@@ -901,7 +901,7 @@ The following 60-question results were reported in this guide's September 17,
 2026 baseline against `phase1-v2`, using `gpt-4o-mini` as judge. They are preserved
 as historical evidence, not a score for the current LangGraph source or a new
 machine. Current runners and the 90-question regression set are documented in
-[evals/README.md](evals/README.md). A fresh run is needed for current quality claims.
+[evals/README.md](../finrag/evals/README.md). A fresh run is needed for current quality claims.
 
 | Measure | Saved result |
 |---|---:|

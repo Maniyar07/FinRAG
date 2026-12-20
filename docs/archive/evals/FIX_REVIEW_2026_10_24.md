@@ -74,7 +74,7 @@ $env:LANGSMITH_TRACING='false'
 .\.venv\Scripts\python.exe -m pytest tests -q --disable-warnings
 ```
 
-The dataset is [query_varieties_regression.json](query_varieties_regression.json). A normal `evals/evaluate_ragas.py` run is **not automatically limited to twelve provider requests**. Planning, embeddings, extraction, generation, audits, retries, reranking and optional scoring can all consume requests. The one-off continuation harness uses a persistent HTTP-request ledger; do not reset it to bypass the exhausted allowance.
+The dataset is [query_varieties_regression.json](../../../finrag/evals/query_varieties_regression.json). A normal `evals/evaluate_ragas.py` run is **not automatically limited to twelve provider requests**. Planning, embeddings, extraction, generation, audits, retries, reranking and optional scoring can all consume requests. The one-off continuation harness uses a persistent HTTP-request ledger; do not reset it to bypass the exhausted allowance.
 
 Generated artifacts under `evals/results/` are ignored by Git:
 

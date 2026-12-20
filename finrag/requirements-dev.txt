@@ -1,0 +1,4 @@
+# Development and CI tooling (kept separate from runtime requirements.txt)
+-r requirements.txt
+pytest==9.1.1
+ruff>=0.9,<1

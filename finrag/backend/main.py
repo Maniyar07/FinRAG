@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import math
 import os
 import re
 from dataclasses import asdict
@@ -342,6 +343,23 @@ def _trace_scope(value: object) -> dict[str, Any] | None:
     }
 
 
+def _safe_float(value: object, *, default: float = 0.0) -> float:
+    if isinstance(value, bool) or value is None:
+        return default
+    try:
+        parsed = float(value)
+    except (TypeError, ValueError):
+        return default
+    return max(0.0, parsed) if math.isfinite(parsed) else default
+
+
+def _safe_str_list(value: object, *, max_items: int, max_length: int | None = None) -> list[str]:
+    if not isinstance(value, list):
+        return []
+    items = [str(item) for item in value[:max_items]]
+    return [item[:max_length] for item in items] if max_length is not None else items
+
+
 def _sanitize_trace(trace: object) -> dict[str, Any]:
     """Whitelist bounded tool diagnostics; omit retrieved context and model reasoning."""
     if not isinstance(trace, dict):
@@ -424,7 +442,7 @@ def _sanitize_trace(trace: object) -> dict[str, Any]:
             "query_expansions": [
                 str(item)[:100] for item in semantic.get("query_expansions", [])[:3]
             ],
-            "latency_ms": max(0.0, float(semantic.get("latency_ms", 0.0))),
+            "latency_ms": _safe_float(semantic.get("latency_ms", 0.0)),
             "error_type": _clean_text(semantic.get("error_type"), max_length=80),
         }
 
@@ -556,7 +574,7 @@ def _sanitize_trace(trace: object) -> dict[str, Any]:
                     "source_count", "context_chars", "validated_fact_count",
                     "rejected_fact_count"
                 )
-                if isinstance(result.get(key), int)
+                if isinstance(result.get(key), int) and not isinstance(result.get(key), bool)
             }
             view.update({
                 "name": _clean_text(result.get("name"), max_length=80),
@@ -577,7 +595,7 @@ def _sanitize_trace(trace: object) -> dict[str, Any]:
             coverage = result.get("coverage")
             if isinstance(coverage, dict):
                 view["coverage"] = {
-                    key: [str(item)[:80] for item in coverage.get(key, [])[:40]]
+                    key: _safe_str_list(coverage.get(key), max_items=40, max_length=80)
                     for key in ("covered_requirement_ids", "missing_requirement_ids")
                 }
             completeness = result.get("statement_completeness")
@@ -587,9 +605,9 @@ def _sanitize_trace(trace: object) -> dict[str, Any]:
                     ("complete", "truncated", "source_rows", "returned_rows", "rows", "scope")
                     if isinstance(completeness.get(key), (str, int, bool))
                 }
-                view["statement_completeness"]["period_columns"] = [
-                    str(item)[:16] for item in completeness.get("period_columns", [])[:12]
-                ]
+                view["statement_completeness"]["period_columns"] = _safe_str_list(
+                    completeness.get("period_columns"), max_items=12, max_length=16
+                )
             if isinstance(result.get("scope_adjustment"), dict):
                 view["scope_adjustment"] = {
                     key: _clean_text(value, max_length=40)
@@ -1019,6 +1037,7 @@ def create_app(
                         conversation_id=payload.conversation_id,
                         request_id=request_id,
                         trace_id=trace_id,
+                        request=request,
                         limiter=request.app.state.request_limiter,
                         pending_workers=request.app.state.pending_workers,
                     )
@@ -1060,6 +1079,20 @@ def create_app(
                 if ask_task is not None and not ask_task.done():
                     ask_task.cancel()
                 raise
+            except ApiProblem as error:
+                error_request_id, error_trace_id = _request_ids(request)
+                if not await request.is_disconnected():
+                    yield _sse(
+                        "error",
+                        {
+                            "error": {
+                                "code": error.code,
+                                "message": error.message,
+                                "request_id": error_request_id,
+                                "trace_id": error_trace_id,
+                            }
+                        },
+                    )
             except Exception:
                 error_request_id, error_trace_id = _request_ids(request)
                 LOGGER.exception(

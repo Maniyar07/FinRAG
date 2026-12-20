@@ -338,9 +338,13 @@ class HybridRetriever:
         if missing:
             for parent_id, parent in zip(missing, self.context_builder.parent_store.get_many(missing)):
                 if parent is not None and any(
-                        (parent.metadata.get("ticker"), str(parent.metadata.get("fiscal_year")),
-                         str(parent.metadata.get("doc_type", "")).upper().replace("-", ""))
-                        == group for group in scope.retrieval_groups):
+                        str(parent.metadata.get("ticker", "")).upper() == group[0]
+                        and str(parent.metadata.get("fiscal_year", "")) == group[1]
+                        and (
+                            group[2] is None
+                            or str(parent.metadata.get("doc_type", "")).upper().replace("-", "") == group[2]
+                        )
+                        for group in scope.retrieval_groups):
                     ranked.append(RankedChild("indexed:" + parent_id, parent_id, parent.page_content,
                         {**parent.metadata, "retrieval_priority": "planned_evidence_match",
                          "evidence_queries": tuple(parent_queries[parent_id])}, fused_score=priorities[parent_id]))

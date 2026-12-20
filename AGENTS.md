@@ -7,9 +7,9 @@ FinRAG answers financial-research questions from a versioned local corpus of SEC
 the outer directory is the Git repository root.
 
 Start with `CURRENT_STATE.md` and the relevant sections of `finrag/README.md`.
-Use `HANDOVER.md` for restoration and updating an existing clone. Read the source
+Use `docs/handover-restore.md` for restoration and updating an existing clone. Read the source
 and relevant tests before changing behavior. Older evaluation reports and repair
-notes describe their own snapshots. `finrag/TECHNICAL_DESIGN_DOCUMENT_V2.md` is a
+notes (under `docs/archive/`) describe their own snapshots. `docs/rfc-v2-design.md` is a
 proposal with an implementation-status table, not a list of shipped features.
 
 ## Current code map
@@ -66,9 +66,9 @@ LlamaParse credentials; Cohere and LangSmith are optional. A custom chat endpoin
 does not change the embedding provider. On case-sensitive systems, follow the
 `Data/` versus `data/` instructions in the application README.
 
-Application requirements do not install pytest. The recorded test tool version
-was pytest 9.1.1. Install it in the development environment if needed. From
-`finrag/`, using the interpreter selected above:
+Application requirements do not install pytest. Dev/CI tooling is listed in
+`finrag/requirements-dev.txt` (recorded test tool version: pytest 9.1.1). Install it in
+the development environment if needed. From `finrag/`, using the interpreter selected above:
 
 ```powershell
 $env:LANGSMITH_TRACING = "false"

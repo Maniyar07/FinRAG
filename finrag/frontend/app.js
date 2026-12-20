@@ -72,6 +72,14 @@ function cleanPendingClarification(candidate) {
   };
 }
 
+function safeStorageGet(key) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
 const state = {
   catalogue: null,
   chats: [],
@@ -79,7 +87,7 @@ const state = {
   controller: null,
   busy: false,
   lastAttempt: null,
-  theme: localStorage.getItem(THEME_KEY) || "system",
+  theme: safeStorageGet(THEME_KEY) || "system",
 };
 
 const elements = {
@@ -544,10 +552,16 @@ function startRenameChat(chatId, item) {
   input.addEventListener("blur", () => finish(true));
 }
 
+function clearRetryState() {
+  state.lastAttempt = null;
+  elements.retryBar.hidden = true;
+}
+
 function activateChat(chatId) {
   if (state.busy) abortRequest();
   const chat = state.chats.find((item) => item.id === chatId);
   if (!chat) return;
+  clearRetryState();
   state.activeChatId = chat.id;
   if (state.catalogue) populateIndexFilters(chat.filters);
   renderConversation();
@@ -557,6 +571,7 @@ function activateChat(chatId) {
 
 function createNewChat() {
   if (state.busy) abortRequest();
+  clearRetryState();
   elements.historySearch.value = "";
   const chat = newChatRecord(state.catalogue ? defaultFilters() : null);
   state.chats.unshift(chat);
@@ -570,16 +585,23 @@ function createNewChat() {
 
 function deleteChat(chatId) {
   const wasActive = state.activeChatId === chatId;
+  if (state.lastAttempt?.chatId === chatId) clearRetryState();
   state.chats = state.chats.filter((chat) => chat.id !== chatId);
   if (!state.chats.length) state.chats.push(newChatRecord());
-  if (wasActive) state.activeChatId = state.chats[0].id;
+  if (wasActive) {
+    state.activeChatId = state.chats[0].id;
+    saveHistory();
+    activateChat(state.activeChatId);
+    return;
+  }
   saveHistory();
-  activateChat(state.activeChatId);
+  renderHistory();
 }
 
 function clearHistory() {
   if (!window.confirm("Clear all locally saved FinRAG conversations?")) return;
   if (state.busy) abortRequest();
+  clearRetryState();
   elements.historySearch.value = "";
   const chat = newChatRecord();
   state.chats = [chat];
@@ -911,7 +933,8 @@ function renderMarkdown(value, sources) {
       const rows = [];
       while (index < lines.length && /^\s*\|/.test(lines[index])) {
         const cells = splitTableRow(lines[index]);
-        if (cells.length === headerCells.length) rows.push(cells);
+        while (cells.length < headerCells.length) cells.push("");
+        rows.push(cells);
         index += 1;
       }
       const wrapper = document.createElement("div");
@@ -1113,7 +1136,11 @@ function parseEventFrame(frame) {
     if (line.startsWith("data:")) dataLines.push(line.slice(5).trimStart());
   }
   if (!dataLines.length) return null;
-  return { event, data: JSON.parse(dataLines.join("\n")) };
+  try {
+    return { event, data: JSON.parse(dataLines.join("\n")) };
+  } catch {
+    throw new ApiClientError("Received a malformed response event from the server.");
+  }
 }
 
 async function streamChat(payload, signal) {
@@ -1152,7 +1179,19 @@ async function streamChat(payload, signal) {
       }
       boundary = buffer.indexOf("\n\n");
     }
-    if (done) break;
+    if (done) {
+      if (buffer.trim() && !buffer.trimStart().startsWith(":")) {
+        const parsed = parseEventFrame(buffer);
+        if (parsed?.event === "stage") setStage(parsed.data);
+        if (parsed?.event === "result") finalResult = parsed.data;
+        if (parsed?.event === "error") {
+          const error = parsed.data?.error;
+          const reference = error?.trace_id ? ` Reference: ${error.trace_id}.` : "";
+          throw new ApiClientError(`${error?.message || "The stream failed."}${reference}`, error);
+        }
+      }
+      break;
+    }
   }
   if (!finalResult) throw new ApiClientError("The response ended before a final result arrived.");
   finalResult.metrics = { ...finalResult.metrics, client_latency_ms: performance.now() - started };
@@ -1275,7 +1314,11 @@ function applyTheme(theme) {
   const allowed = new Set(["system", "light", "dark"]);
   state.theme = allowed.has(theme) ? theme : "system";
   document.documentElement.dataset.theme = state.theme;
-  localStorage.setItem(THEME_KEY, state.theme);
+  try {
+    localStorage.setItem(THEME_KEY, state.theme);
+  } catch {
+    // Storage may be unavailable in strict privacy contexts.
+  }
   const themeDetails = {
     system: { label: "System", icon: "\u263c" },
     light: { label: "Light", icon: "\u2600" },
@@ -1287,7 +1330,7 @@ function applyTheme(theme) {
   for (const button of elements.themeChoices) {
     const active = button.dataset.themeChoice === state.theme;
     button.classList.toggle("active", active);
-    button.setAttribute("aria-pressed", String(active));
+    button.setAttribute("aria-checked", String(active));
   }
 }
 
@@ -1308,7 +1351,11 @@ function setSidebarCollapsed(collapsed) {
   elements.appShell.classList.toggle("sidebar-collapsed", collapsed);
   elements.collapseSidebar.setAttribute("aria-expanded", String(!collapsed));
   elements.collapseSidebar.setAttribute("aria-label", collapsed ? "Expand sidebar" : "Collapse sidebar");
-  localStorage.setItem(SIDEBAR_KEY, String(collapsed));
+  try {
+    localStorage.setItem(SIDEBAR_KEY, String(collapsed));
+  } catch {
+    // Storage may be unavailable in strict privacy contexts.
+  }
 }
 
 function openMobileSidebar() {
@@ -1462,7 +1509,7 @@ function bindEvents() {
 
 function initialize() {
   applyTheme(state.theme);
-  setSidebarCollapsed(localStorage.getItem(SIDEBAR_KEY) === "true");
+  setSidebarCollapsed(safeStorageGet(SIDEBAR_KEY) === "true");
   loadHistory();
   bindEvents();
   renderHistory();

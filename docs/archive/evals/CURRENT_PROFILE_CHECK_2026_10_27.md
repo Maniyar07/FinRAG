@@ -72,8 +72,8 @@ paid validation; no such production change was made during this task.
 
 Artifacts:
 
-- [Session preflight](results/current_profile_20261027.preflight.json).
-- [Reviewed results and offline exception reproduction](results/current_profile_20261027.review.json).
-- [Shared request ledger](results/comparison_acceptance_20261026.json), requests 389-400, final two result rows.
-- [Business run log](results/current_profile_business_20261027.log) and [filing/call run log](results/current_profile_transcript_20261027.log).
-- [Offline review script](results/review_current_profile_20261027.py).
+- [Session preflight](../../../finrag/evals/results/current_profile_20261027.preflight.json).
+- [Reviewed results and offline exception reproduction](../../../finrag/evals/results/current_profile_20261027.review.json).
+- [Shared request ledger](../../../finrag/evals/results/comparison_acceptance_20261026.json), requests 389-400, final two result rows.
+- [Business run log](../../../finrag/evals/results/current_profile_business_20261027.log) and [filing/call run log](../../../finrag/evals/results/current_profile_transcript_20261027.log).
+- [Offline review script](../../../finrag/evals/results/review_current_profile_20261027.py).

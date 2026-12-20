@@ -11,26 +11,37 @@ from src.schemas import Scope
 
 
 def _values(value: str) -> tuple[str, ...]:
-    return tuple(item.strip().upper() for item in value.split("|") if item.strip())
+    return tuple(item.strip() for item in value.split("|") if item.strip())
+
+
+def _normalize_doc_type(value: str) -> str | None:
+    cleaned = value.strip().upper().replace("-", "")
+    return cleaned or None
 
 
 def _scope(row: dict, prefix: str) -> Scope:
     return Scope(
-        tickers=_values(row.get(f"{prefix}_tickers", "")),
+        tickers=tuple(item.upper() for item in _values(row.get(f"{prefix}_tickers", ""))),
         years=_values(row.get(f"{prefix}_years", "")),
-        doc_type=row.get(f"{prefix}_doc_type", "").strip().upper() or None,
+        doc_type=_normalize_doc_type(row.get(f"{prefix}_doc_type", "")),
     )
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Evaluate deterministic FinRAG routing policy.")
-    parser.add_argument("--suite", type=Path, default=Path("eval_questions.csv"))
+    parser.add_argument("--suite", type=Path, required=True, help="Path to CSV suite with id, question, expected_decision columns.")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
 
+    required_columns = {"id", "question", "expected_decision"}
     results = []
     with args.suite.open(newline="", encoding="utf-8") as source:
-        for row in csv.DictReader(source):
+        reader = csv.DictReader(source)
+        fieldnames = set(reader.fieldnames or ())
+        missing = sorted(required_columns - fieldnames)
+        if missing:
+            raise ValueError(f"CSV suite is missing required columns: {', '.join(missing)}")
+        for row in reader:
             resolution = resolve_scope(
                 understand_query(row["question"]),
                 ui_scope=_scope(row, "ui"),

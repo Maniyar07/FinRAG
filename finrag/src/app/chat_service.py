@@ -1077,6 +1077,8 @@ class ChatService:
                 }, ensure_ascii=False)),
             ])
             return self._message_text(response)
+        except RequestAborted:
+            raise
         except Exception:
             return ""
 
@@ -1242,6 +1244,8 @@ class ChatService:
                         self._company_confirmation_message(),
                         resolution.inherited_fields,
                     )
+            except RequestAborted:
+                raise
             except Exception as error:
                 semantic_trace["error_type"] = type(error).__name__
                 if trigger.fail_closed:

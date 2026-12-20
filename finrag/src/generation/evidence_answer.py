@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import hashlib
 from pathlib import Path
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from html import unescape
 import re
 from copy import deepcopy
@@ -28,6 +28,19 @@ from src.retrieval.lexical_index import scoped_content_query, tokenize
 from src.schemas import Scope
 from src.retrieval.structured_lookup import StructuredDocumentLookup
 from src.observability import trace_component
+
+AUDIT_POLICY_VERSION = "v1"
+
+
+def _safe_decimals(pattern: str, text: str) -> set[Decimal]:
+    values: set[Decimal] = set()
+    for match in re.findall(pattern, text):
+        cleaned = match.rstrip(".,").replace(",", "")
+        try:
+            values.add(Decimal(cleaned))
+        except InvalidOperation:
+            continue
+    return values
 
 
 class EvidenceQuote(BaseModel):
@@ -816,11 +829,11 @@ def render_evidence_answer(
             for point in answer.draft_points:
                 supporting_text = " ".join(excerpts[index] for index in point.quote_indices)
                 numeric_pattern = r"(?<!\w)[-+]?\d[\d,.]*"
-                available = {Decimal(number.rstrip(".,").replace(",", "")) for number in re.findall(numeric_pattern, supporting_text)}
+                available = _safe_decimals(numeric_pattern, supporting_text)
                 date_context = supporting_text + " " + str(requirement.get("reported_period") or "") + " " + str(requirement.get("source_year") or "")
                 date_context += " " + " ".join(contexts[index] for index in point.quote_indices)
-                available.update(Decimal(year) for year in re.findall(r"\b(?:19|20)\d{2}\b", date_context))
-                claimed = {Decimal(number.rstrip(".,").replace(",", "")) for number in re.findall(numeric_pattern, point.heading + " " + point.text)}
+                available.update(_safe_decimals(r"\b(?:19|20)\d{2}\b", date_context))
+                claimed = _safe_decimals(numeric_pattern, point.heading + " " + point.text)
                 if claimed.issubset(available) and not re.search(r"\[S\d+\]", point.heading + " " + point.text):
                     retained_points.append(point)
             answer = answer.model_copy(update={"draft_points": retained_points})
@@ -915,8 +928,8 @@ def render_evidence_answer(
                 tables = [values for values in item.get("table_values", ()) if values]
                 periods = years or set(re.findall(r"(?<!\d)(?:19|20)\d{2}(?!\d)", str(item.get("reported_period", ""))))
                 text = " ".join([*sorted(periods), *(value for table in tables for year, values in table.items() if year in periods for value in values)]) if tables and len(tables) == len(item["table_values"]) and periods else item["section"] + " " + item["observation"]
-                observed_numbers.update(Decimal(number.rstrip(".,").replace(",", "")) for number in re.findall(number_pattern, text))
-            claimed_numbers = {Decimal(number.rstrip(".,").replace(",", "")) for number in re.findall(number_pattern, assertion)}
+                observed_numbers.update(_safe_decimals(number_pattern, text))
+            claimed_numbers = _safe_decimals(number_pattern, assertion)
             if not claimed_numbers.issubset(observed_numbers):
                 raise ValueError("Synthesis introduces numbers absent from its selected observations or reported periods.")
         selected_quotes = {(answer.requirement_id, quote_index) for answer in answers
@@ -1094,11 +1107,17 @@ def render_evidence_answer(
                     "quotes": item["quotes"] if "quote_assessments" in branches[item["requirement"]["requirement_id"]]["properties"] else []}
                            for item in audit_claims if item["requirement"]["requirement_id"] in keys],
                 "other_requirements": [_evidence_requirement(item, plan.get("requested_objects", ())) for item in plan["requirements"] if item["requirement_id"] not in keys]}
-            context_refs = " ".join(context for claim in batch
+            context_refs = {
+                token
+                for claim in batch
                 if "quote_assessments" in branches[claim["requirement"]["requirement_id"]]["properties"]
-                for context in claim.get("surrounding_context", []))
-            payload["paragraph_contexts"] = ({key: text for key, text in paragraph_contexts.items() if key in context_refs}
-                if context_refs else {})
+                for context in claim.get("surrounding_context", [])
+                for token in re.findall(r"\bS\d+:p\d+\b", str(context))
+            }
+            payload["paragraph_contexts"] = (
+                {key: text for key, text in paragraph_contexts.items() if key in context_refs}
+                if context_refs else {}
+            )
             return json.dumps(payload, ensure_ascii=False)
 
         def audit_schema_for(batch):
@@ -1115,7 +1134,7 @@ def render_evidence_answer(
         prior = plan.get('prior_audit') or {}
         previous = {item['requirement_id']: item for item in prior.get('assessments', [])}
         reviews, pending = [], []
-        audit_policy = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+        audit_policy = AUDIT_POLICY_VERSION
         for claim in narrative_checks:
             key = claim['requirement']['requirement_id']
             used_sources = {quote.source_id for quote in narrative_lines[key][2].quotes} if key in narrative_lines else set()
@@ -1356,7 +1375,9 @@ A supported revenue observation need not provide strategy; a qualitative outlook
                 continue
             if assessment.requirement_id == "synthesis":
                 missing.append("synthesis")
-                lines[-1] = ""
+                for position, group in enumerate(line_groups):
+                    if group == "Interpretation":
+                        lines[position] = ""
                 continue
             position, label, answer = narrative_lines[assessment.requirement_id]
             missing.append(assessment.requirement_id)

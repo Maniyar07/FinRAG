@@ -13,7 +13,7 @@ judging, or a guarantee that every remaining claim is correct.
 
 ## Integrity and outcome
 
-Input: [production_90_full.json](results/production_90_full.json).
+Input: [production_90_full.json](../../../finrag/evals/results/production_90_full.json).
 SHA-256: `b6b92c02d2eff471cfa4f7e8f02ea1b2db6e50cdbb956262c0cdb742129d1693`.
 All 90 unique gold IDs are present, with no missing/extra IDs or changed
 questions/references. Recomputing the summary from the saved rows reproduced
@@ -188,7 +188,7 @@ enough configuration to independently attest the complete runtime/cache profile.
 This review does not recommend a model upgrade as a substitute for the measured
 logic issues. No new provider-call allowance was requested or consumed.
 
-The [machine-readable review](results/production_90_review_20261028.json) retains
+The [machine-readable review](../../../finrag/evals/results/production_90_review_20261028.json) retains
 all 90 row IDs, metric values and errors, diagnostic labels and review notes.
 
 ## Per-question review

@@ -1,7 +1,7 @@
 **FinRAG project handover — 30 October 2026**
 
 This release is a snapshot from **30 October 2026**. For the subsequently reviewed
-implementation and documentation status, see [CURRENT_STATE.md](CURRENT_STATE.md).
+implementation and documentation status, see [CURRENT_STATE.md](../CURRENT_STATE.md).
 
 The application, tests, evaluation tools, documentation, and experiment
 tracking code are on the `langgraph-experiment` branch. The source documents are
@@ -67,7 +67,7 @@ Set your authorized API credentials in the new `.env` file and select
 .\.venv\Scripts\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
 ```
 
-Open <http://127.0.0.1:8000>. See [the application README](finrag/README.md)
+Open <http://127.0.0.1:8000>. See [the application README](../finrag/README.md)
 for configuration, index coverage, and optional dependencies.
 
 **Experiment tracking on a different computer**
@@ -87,7 +87,7 @@ py -3.12 -m venv fine_tuning/work/mlflow/venv
 ```
 
 This imports existing reviewed summaries; it does not retrain the model or make
-model-provider requests. See [the tracking README](finrag/fine_tuning/tracking/README.md)
+model-provider requests. See [the tracking README](../finrag/fine_tuning/tracking/README.md)
 for the historical experiment's provenance and limitations.
 
 **Update a clone you already restored**

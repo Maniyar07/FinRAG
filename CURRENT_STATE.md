@@ -13,14 +13,14 @@ The checkout can have another name, such as `FinRAG_Phase1_Corrected`.
 | --- | --- |
 | Contributor and Codex instructions | [AGENTS.md](AGENTS.md) |
 | Setup, configuration, architecture, and commands | [Application README](finrag/README.md) |
-| Restore saved artifacts or update an existing clone | [HANDOVER.md](HANDOVER.md) |
-| Presentation and component walkthrough | [PROJECT_WALKTHROUGH.md](finrag/PROJECT_WALKTHROUGH.md) |
-| Active and legacy dependencies | [DEPENDENCY_AUDIT.md](finrag/DEPENDENCY_AUDIT.md) |
-| HTTP contracts | [README_FASTAPI.md](finrag/README_FASTAPI.md) |
-| Traces and usage diagnostics | [OBSERVABILITY.md](finrag/OBSERVABILITY.md) |
+| Restore saved artifacts or update an existing clone | [docs/handover-restore.md](docs/handover-restore.md) |
+| Presentation and component walkthrough | [docs/architecture-walkthrough.md](docs/architecture-walkthrough.md) |
+| Active and legacy dependencies | [docs/architecture-dependencies.md](docs/architecture-dependencies.md) |
+| HTTP contracts | [docs/api.md](docs/api.md) |
+| Traces and usage diagnostics | [docs/observability.md](docs/observability.md) |
 | Evaluation datasets and execution | [Evaluation README](finrag/evals/README.md) |
 | Dataset preparation, training, and tracking | [Fine-tuning README](finrag/fine_tuning/README.md), [training](finrag/fine_tuning/training/README.md), [tracking](finrag/fine_tuning/tracking/README.md) |
-| Proposed Version 2 work and status | [Version 2 design](finrag/TECHNICAL_DESIGN_DOCUMENT_V2.md) |
+| Proposed Version 2 work and status | [Version 2 design](docs/rfc-v2-design.md) |
 
 Use current code and tests to resolve discrepancies. Dated repair notes and saved
 evaluation reports are evidence for their stated snapshots. They are not a
@@ -84,7 +84,7 @@ used by both agent tools and financial fact handling.
   chat model is `gpt-4o-mini`; a saved QLoRA adapter is not enabled automatically.
 - Source documents are tracked. Saved indexes, adapter/tokenizer files, experiment
   work/MLflow data, gold-builder work, and additional evaluation results are in the
-  five archives linked by `HANDOVER.md`. Extract them into the repository root.
+  five archives linked by `docs/handover-restore.md`. Extract them into the repository root.
 - `phase1-v2` covers MSFT/TSLA, 2024/2025, 10-K/transcript. Read the selected index
   manifest and `/api/catalogue` for the actual restored coverage/counts. Other
   index versions can exist locally and are not implied by a plain clone.
@@ -94,11 +94,11 @@ used by both agent tools and financial fact handling.
   `Data/`. On Linux/macOS case-sensitive filesystems, follow the symlink guidance
   in the application README before starting the server.
 - Historical MLflow artifact URIs can contain old-machine paths. Use the separate
-  restore/import instructions in `HANDOVER.md` to view summaries on a new machine.
+  restore/import instructions in `docs/handover-restore.md` to view summaries on a new machine.
 
 ## Verification record
 
-Last recorded offline run: **6 November 2026**, application source `35b8584`:
+Last recorded full offline `pytest` run: **6 November 2026**, application source `35b8584`:
 
 - `tests` plus `fine_tuning/dataset_factory/tests`: **759 passed**,
   **70 subtests passed**, **49 dependency deprecation warnings**.
@@ -107,6 +107,16 @@ Last recorded offline run: **6 November 2026**, application source `35b8584`:
 - External network connections and tracing were disabled for that run; localhost
   test traffic was allowed. The sandbox run hit Windows temporary-folder access
   errors; the rerun outside the sandbox passed with the same network restrictions.
+
+Phase 1–2 portfolio cleanup and P0/P1 bug fixes: **20 December 2026** (working tree on `langgraph-experiment` after `80ae81c`):
+
+- `tests` plus `fine_tuning/dataset_factory/tests` (with `pytest==9.1.1` from `finrag/requirements-dev.txt`, tracing disabled): **759 passed**, **70 subtests passed**, **48 deprecation warnings** in **18.71s**.
+- `compileall -q backend src evals examples scripts tests fine_tuning app.py ingest_documents.py`: exit 0.
+- `pip check`: no broken requirements.
+- `ruff check finrag --statistics` baseline: 201 style/lint findings (147 auto-fixable, mainly `I001` unsorted imports), 0 syntax/undefined-name errors.
+- Markdown relative-link check across 37 tracked `.md` files: **0 broken links**.
+- Direct assertions verified fixes in `value_normalizer.py`, `calculator.py`, `citations.py`, `evidence_answer.py`, `backend/main.py`, `gold_builder/builder.py`, and `backend/service_manager.py`.
+- Limits: `node` is not installed locally to run `node --check` on `frontend/app.js`; no provider-backed live evaluation, RAGAS scoring, or training benchmark was run.
 
 These results describe the source and environment tested here. A new PC still
 needs its own dependency/configuration checks and a startup/query check. No fresh

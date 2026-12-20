@@ -3,7 +3,7 @@
 ## Status guide (6 November 2026)
 
 This file preserves repair notes from earlier source snapshots. Read
-[CURRENT_STATE.md](../CURRENT_STATE.md) for the reviewed implementation, current
+[CURRENT_STATE.md](../../CURRENT_STATE.md) for the reviewed implementation, current
 boundaries, and latest recorded verification. The latest recorded offline run
 at application source `35b8584` passed 759 tests and 70 subtests, including the
 18 dataset-factory tests. It was not a fresh provider-backed quality evaluation.

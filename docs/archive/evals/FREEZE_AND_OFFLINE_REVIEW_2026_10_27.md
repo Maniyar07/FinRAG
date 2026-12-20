@@ -11,7 +11,7 @@ module. This is a workspace snapshot, including existing uncommitted and
 untracked files; it is not a new Git commit or a claim that every captured change
 was made during this task.
 
-- Checkpoint: [accepted_20261027_805f01629e6d](results/checkpoints/accepted_20261027_805f01629e6d/RESTORE.md).
+- Checkpoint: [accepted_20261027_805f01629e6d](../../../finrag/evals/results/checkpoints/accepted_20261027_805f01629e6d/RESTORE.md).
 - Archive: `accepted_workspace.zip`, 240 files, approximately 13.78 MiB.
 - Archive SHA-256: `7f7ab8054eec4dc79d0edcbfc8f84151fa3be65ffb0d88172867adbc4b3ec6ed`.
 - Accepted core/profile revision: `fdbc06e79e961022c15ae7871894a298b17a2015fff3a8af7f4f5a5018d3d04e`.
@@ -45,7 +45,7 @@ new environment was not tested. Keep the current workspace intact.
 | Real-index numeric graph checks | Five complete answers with citations; zero model and general-search calls |
 | Real-index missing-period lookup | No row returned for FY2026 revenue requested from Tesla's 2025 filing |
 
-The new [test module](../tests/test_frozen_offline_matrix.py) covers:
+The new [test module](../../../finrag/tests/test_frozen_offline_matrix.py) covers:
 
 - Eight numeric cases: decimal, negative and zero values; missing facts; wrong
   reported period, company, document type or source year. A positive case uses
@@ -81,10 +81,10 @@ tests do not mean the project is warning-free or universally bug-free.
 
 Artifacts:
 
-- [Verification summary](results/frozen_regression_20261027.json).
-- [Full-suite log](results/frozen_full_20261027.log) and [JUnit XML](results/frozen_full_20261027.junit.xml).
-- [Restored smoke log](results/frozen_restore_smoke_20261027.log) and [replay log](results/frozen_restore_replay_20261027.log).
-- [Real-index results](results/frozen_index_check_20261027.json) and [check script](results/frozen_index_check_20261027.py).
+- [Verification summary](../../../finrag/evals/results/frozen_regression_20261027.json).
+- [Full-suite log](../../../finrag/evals/results/frozen_full_20261027.log) and [JUnit XML](../../../finrag/evals/results/frozen_full_20261027.junit.xml).
+- [Restored smoke log](../../../finrag/evals/results/frozen_restore_smoke_20261027.log) and [replay log](../../../finrag/evals/results/frozen_restore_replay_20261027.log).
+- [Real-index results](../../../finrag/evals/results/frozen_index_check_20261027.json) and [check script](../../../finrag/evals/results/frozen_index_check_20261027.py).
 
 JUnit counts subtests as additional cases, so its 775-case total corresponds to
 705 tests plus 70 subtests; these are not two different full-suite runs.

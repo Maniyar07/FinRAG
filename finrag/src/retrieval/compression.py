@@ -35,12 +35,6 @@ PERIOD_OR_QUALIFIER_RE = re.compile(
 )
 
 
-def is_table_block(text: str) -> bool:
-    """Return True when text contains a complete Markdown or HTML table."""
-
-    return any(part.is_table for part in blocks(text))
-
-
 def _stats(
     status: str,
     original: str,

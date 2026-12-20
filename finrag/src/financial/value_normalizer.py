@@ -13,16 +13,16 @@ NUMBER_RE = re.compile(r"[-+]?(?:\d+(?:\.\d+)?|\.\d+)")
 TAG_RE = re.compile(r"<[^>]+>")
 NULL_VALUES = {"", "-", "--", "—", "–", "n/a", "na", "nm", "not meaningful"}
 SCALE_ALIASES = {
+    "billion": "billions",
+    "billions": "billions",
+    "million": "millions",
+    "millions": "millions",
+    "thousand": "thousands",
+    "thousands": "thousands",
     "one": "ones",
     "ones": "ones",
     "unit": "ones",
     "units": "ones",
-    "thousand": "thousands",
-    "thousands": "thousands",
-    "million": "millions",
-    "millions": "millions",
-    "billion": "billions",
-    "billions": "billions",
 }
 SCALE_MULTIPLIERS = {
     "ones": Decimal("1"),
@@ -39,7 +39,7 @@ class ValueNormalizationError(ValueError):
 
 def _clean(value: object) -> str:
     text = html.unescape(TAG_RE.sub("", str(value)))
-    return " ".join(text.replace("\u00a0", " ").split()).strip()
+    return " ".join(text.replace("\u00a0", " ").replace("\u2212", "-").split()).strip()
 
 
 def _recognized_scale(value: str) -> str | None:
@@ -130,7 +130,13 @@ class FinancialValueNormalizer:
         except InvalidOperation as error:
             raise ValueNormalizationError("value is not a valid decimal") from error
 
-        parenthesized = "(" in raw and ")" in raw
+        parenthesized = bool(
+            re.fullmatch(
+                r"(?:[$€£¥]|USD|EUR|GBP|JPY|CAD|AUD)?\s*\([^()]+\)(?:\s*(?:%|bps?|basis points?|ones?|units?|thousands?|millions?|billions?))?",
+                raw,
+                re.IGNORECASE,
+            )
+        )
         if parenthesized:
             numeric = -abs(numeric)
 
