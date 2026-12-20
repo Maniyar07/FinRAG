@@ -4,249 +4,398 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <meta name="description" content="Grounded financial analysis from indexed filings and earnings calls.">
+  <meta name="description" content="Evidence-grounded financial research over indexed SEC 10-K filings and earnings-call transcripts.">
   <title>FinRAG Analyst</title>
   <link rel="stylesheet" href="/static/styles.css">
   <script src="/static/app.js" defer></script>
 </head>
 <body>
   <div class="app-shell" id="appShell">
-    <aside class="sidebar" id="sidebar" aria-label="Conversations and research settings">
+    <!-- LEFT NAVIGATION RAIL (history & navigation only — scope lives in composer) -->
+    <aside class="sidebar" id="sidebar" aria-label="Conversations and workspace navigation">
       <div class="sidebar-top">
-        <a class="brand" href="/" aria-label="FinRAG home">
-          <span class="brand-mark" aria-hidden="true">F</span>
-          <span class="brand-copy">
-            <strong>FinRAG</strong>
-            <span>Financial intelligence</span>
+        <button class="brand" id="brandButton" type="button" aria-label="FinRAG">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none">
+              <path d="M6.5 5.5h11M6.5 12h7.5M6.5 5.5v13" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"></path>
+            </svg>
           </span>
-        </a>
-        <button class="icon-button desktop-collapse" id="collapseSidebar" type="button" aria-label="Collapse sidebar" aria-expanded="true">
-          <span aria-hidden="true">&lsaquo;</span>
+          <span class="brand-copy rail-label">
+            <strong>FinRAG</strong>
+            <span>Research desk</span>
+          </span>
+        </button>
+        <button class="icon-button desktop-collapse rail-only-expanded" id="collapseSidebar" type="button" aria-label="Collapse sidebar" aria-expanded="true" title="Collapse sidebar">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
+            <rect x="1.75" y="2.25" width="12.5" height="11.5" rx="2" stroke="currentColor" stroke-width="1.4"></rect>
+            <path d="M6 2.25v11.5" stroke="currentColor" stroke-width="1.4"></path>
+          </svg>
         </button>
       </div>
 
-      <button class="new-chat-button" id="newChatButton" type="button">
-        <span class="button-symbol" aria-hidden="true">+</span>
-        <span>New analysis</span>
-      </button>
-
-      <details class="filter-panel" open>
-        <summary class="section-heading scope-summary">
-          <div class="section-title">
-            <svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true">
-              <ellipse cx="12" cy="5" rx="7" ry="3"></ellipse>
-              <path d="M5 5v6c0 1.7 3.1 3 7 3s7-1.3 7-3V5"></path>
-              <path d="M5 11v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"></path>
-            </svg>
-            <h2 id="filterHeading">Research scope</h2>
-          </div>
-          <span class="scope-heading-actions">
-            <span class="scope-status" id="scopeStatus">Loading</span>
-            <span class="scope-chevron" aria-hidden="true"></span>
-          </span>
-        </summary>
-
-        <div class="filter-content" aria-labelledby="filterHeading">
-          <div class="field-group">
-            <label class="field-label" for="indexFilter">INDEX</label>
-            <select id="indexFilter" disabled>
-              <option>Loading indexes...</option>
-            </select>
-          </div>
-
-          <div class="filter-grid">
-            <div class="field-group">
-              <span class="field-label" id="companyLabel">COMPANY</span>
-              <div class="company-picker" id="companyPicker">
-                <button
-                  class="company-trigger"
-                  id="companyPickerButton"
-                  type="button"
-                  role="combobox"
-                  aria-labelledby="companyLabel companySelectedText"
-                  aria-controls="companyMenu"
-                  aria-expanded="false"
-                  aria-haspopup="listbox"
-                  disabled
-                >
-                  <span id="companySelectedText">All</span>
-                  <span class="select-chevron" aria-hidden="true"></span>
-                </button>
-                <div class="company-menu" id="companyMenu" role="listbox" aria-labelledby="companyLabel" hidden></div>
-                <select class="native-company-select" id="companyFilter" tabindex="-1" aria-hidden="true" disabled>
-                  <option value="">All companies</option>
-                </select>
-              </div>
-            </div>
-            <div class="field-group">
-              <label class="field-label" for="yearFilter">FISCAL YEAR</label>
-              <select id="yearFilter" disabled>
-                <option value="">All years</option>
-              </select>
-            </div>
-          </div>
-
-          <div class="field-group">
-            <label class="field-label" for="documentFilter">EVIDENCE BASIS</label>
-            <select id="documentFilter" disabled>
-              <option value="">10-K and transcript</option>
-            </select>
-          </div>
-
-          <details class="diagnostics trace-control" id="traceControl" hidden>
-            <summary>Advanced diagnostics</summary>
-            <label class="toggle-row">
-              <span>
-                <strong>Workflow trace</strong>
-                <small>Include safe pipeline details</small>
-              </span>
-              <input id="traceToggle" type="checkbox">
-              <span class="toggle" aria-hidden="true"></span>
-            </label>
-          </details>
-        </div>
-      </details>
-
-      <nav class="history-panel" aria-labelledby="historyHeading">
-        <div class="section-heading history-heading">
-          <div class="section-title">
-            <svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M20 14a4 4 0 0 1-4 4H9l-5 3 1.5-4.5A6 6 0 0 1 4 12V9a5 5 0 0 1 5-5h7a4 4 0 0 1 4 4z"></path>
-            </svg>
-            <h2 id="historyHeading">Recent chats</h2>
-          </div>
-          <button class="text-button" id="clearHistoryButton" type="button">Clear</button>
-        </div>
-        <label class="history-search" for="historySearch">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <circle cx="11" cy="11" r="6"></circle>
-            <path d="m16 16 4 4"></path>
+      <div class="rail-primary">
+        <button class="new-chat-button" id="newChatButton" type="button" title="New analysis">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
+            <path d="M8 3.2v9.6M3.2 8h9.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"></path>
           </svg>
-          <span class="sr-only">Search recent chats</span>
-          <input id="historySearch" type="search" placeholder="Search conversations" autocomplete="off">
-        </label>
+          <span class="rail-label">New analysis</span>
+        </button>
+      </div>
+
+      <!-- Compact icon stack visible only when desktop sidebar is collapsed -->
+      <div class="rail-icon-stack rail-only-collapsed">
+        <button class="icon-button ghost-icon" id="railSearchButton" type="button" aria-label="Search and commands (Ctrl+K)" title="Search &amp; commands (Ctrl+K)">
+          <svg viewBox="0 0 16 16" width="15" height="15" fill="none" aria-hidden="true">
+            <circle cx="7" cy="7" r="4.5" stroke="currentColor" stroke-width="1.4"></circle>
+            <path d="m10.4 10.4 3.1 3.1" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"></path>
+          </svg>
+        </button>
+        <button class="icon-button ghost-icon" id="railHistoryButton" type="button" aria-label="Recent analyses (expand sidebar)" title="Recent analyses">
+          <svg viewBox="0 0 16 16" width="15" height="15" fill="none" aria-hidden="true">
+            <path d="M2.5 4.2h11M2.5 8h8M2.5 11.8h5.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"></path>
+          </svg>
+        </button>
+        <button class="icon-button ghost-icon" id="railSourcesButton" type="button" aria-label="Toggle Evidence Inspector" title="Toggle Evidence Inspector" disabled>
+          <svg viewBox="0 0 16 16" width="15" height="15" fill="none" aria-hidden="true">
+            <rect x="2" y="2.25" width="12" height="11.5" rx="1.6" stroke="currentColor" stroke-width="1.4"></rect>
+            <path d="M9.6 2.25v11.5" stroke="currentColor" stroke-width="1.4"></path>
+          </svg>
+        </button>
+      </div>
+
+      <!-- Expanded history panel -->
+      <nav class="history-panel rail-only-expanded" aria-labelledby="historyHeading">
+        <div class="history-search-wrap">
+          <label class="history-search" for="historySearch">
+            <svg viewBox="0 0 16 16" width="13" height="13" fill="none" aria-hidden="true">
+              <circle cx="7" cy="7" r="4.5" stroke="currentColor" stroke-width="1.4"></circle>
+              <path d="m10.4 10.4 3.1 3.1" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"></path>
+            </svg>
+            <span class="sr-only">Search recent analyses</span>
+            <input id="historySearch" type="search" placeholder="Filter analyses..." autocomplete="off">
+          </label>
+        </div>
+
+        <div class="section-heading">
+          <h2 id="historyHeading">Analyses</h2>
+          <div class="section-heading-actions">
+            <span class="count-meta" id="historyCount">0</span>
+            <button class="text-button" id="clearHistoryButton" type="button">Clear</button>
+          </div>
+        </div>
+
         <ol class="history-list" id="historyList"></ol>
       </nav>
 
-      <div class="sidebar-footer">
-        <p>Answers use indexed documents, not live market data.</p>
+      <!-- Multi-index selector & optional diagnostics (shown only when relevant) -->
+      <div class="rail-settings rail-only-expanded" id="railSettings">
+        <div class="index-row" id="indexRow" hidden>
+          <label class="index-label" for="indexFilter">Index</label>
+          <select class="scope-select index-select" id="indexFilter" disabled>
+            <option value="">Loading...</option>
+          </select>
+        </div>
+
+        <details class="diagnostics trace-control" id="traceControl" hidden>
+          <summary>Diagnostics</summary>
+          <label class="toggle-row" for="traceToggle">
+            <span>
+              <strong>Workflow trace</strong>
+              <small>Include safe pipeline details</small>
+            </span>
+            <input id="traceToggle" type="checkbox">
+            <span class="toggle" aria-hidden="true"></span>
+          </label>
+        </details>
+      </div>
+
+      <!-- Quiet pinned status footer -->
+      <div class="sidebar-footer" id="sidebarFooter" title="Connecting to FinRAG API">
+        <span class="footer-status rail-only-expanded">
+          <span class="status-dot" id="healthDot" aria-hidden="true"></span>
+          <span class="footer-index" id="indexFooterLabel">Connecting</span>
+        </span>
+        <span class="footer-state rail-only-expanded" id="healthText">Starting</span>
+        <span class="footer-index-icon rail-only-collapsed" aria-hidden="true">
+          <svg viewBox="0 0 16 16" width="15" height="15" fill="none">
+            <ellipse cx="8" cy="4.2" rx="5" ry="2" stroke="currentColor" stroke-width="1.35"></ellipse>
+            <path d="M3 4.2v3.8c0 1.1 2.24 2 5 2s5-.9 5-2V4.2" stroke="currentColor" stroke-width="1.35"></path>
+            <path d="M3 8v3.8c0 1.1 2.24 2 5 2s5-.9 5-2V8" stroke="currentColor" stroke-width="1.35"></path>
+          </svg>
+          <span class="status-dot footer-corner-dot" id="healthDotCompact"></span>
+        </span>
       </div>
     </aside>
 
     <button class="sidebar-scrim" id="sidebarScrim" type="button" aria-label="Close sidebar" tabindex="-1"></button>
 
+    <!-- CENTER WORKSPACE -->
     <main class="main-panel">
       <header class="topbar">
         <div class="topbar-leading">
           <button class="icon-button mobile-menu" id="mobileMenuButton" type="button" aria-label="Open sidebar" aria-controls="sidebar" aria-expanded="false">
-            <span aria-hidden="true">&#9776;</span>
+            <svg viewBox="0 0 16 16" width="15" height="15" fill="none" aria-hidden="true">
+              <path d="M2.5 4.2h11M2.5 8h11M2.5 11.8h11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path>
+            </svg>
           </button>
-          <div class="workspace-heading">
-            <div class="eyebrow">
-              <span class="status-dot" id="healthDot"></span>
-              <span id="healthText">Connecting</span>
-            </div>
-            <h1 id="conversationTitle">Financial research workspace</h1>
+          <button class="icon-button expand-sidebar-btn" id="expandSidebarButton" type="button" aria-label="Expand sidebar" aria-expanded="false" title="Expand sidebar">
+            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
+              <rect x="1.75" y="2.25" width="12.5" height="11.5" rx="2" stroke="currentColor" stroke-width="1.4"></rect>
+              <path d="M6 2.25v11.5" stroke="currentColor" stroke-width="1.4"></path>
+              <path d="m8.8 6.2 1.9 1.8-1.9 1.8" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"></path>
+            </svg>
+          </button>
+          <div class="breadcrumb" id="topbarBreadcrumb">
+            <span class="crumb-section" id="crumbSection" hidden></span>
+            <span class="crumb-sep" id="crumbSep" aria-hidden="true" hidden>/</span>
+            <h1 id="conversationTitle">New analysis</h1>
           </div>
         </div>
+
         <div class="topbar-actions">
-          <div class="active-scope" id="activeScope" aria-live="polite">
-            <span class="scope-dot" aria-hidden="true"></span>
-            <span>Scope not established</span>
-          </div>
           <div class="theme-picker" id="themePicker">
-            <button class="icon-button theme-button" id="themeButton" type="button" aria-label="Choose color theme" aria-controls="themeMenu" aria-expanded="false">
-              <span id="themeIcon" aria-hidden="true">&#9788;</span>
+            <button class="icon-button theme-button" id="themeButton" type="button" aria-label="Choose color theme" aria-controls="themeMenu" aria-expanded="false" title="Color theme">
+              <svg class="theme-svg" id="themeIconSystem" viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
+                <rect x="2" y="2.8" width="12" height="8.4" rx="1.4" stroke="currentColor" stroke-width="1.35"></rect>
+                <path d="M5.5 13.5h5M8 11.2v2.3" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"></path>
+              </svg>
+              <svg class="theme-svg" id="themeIconLight" viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true" hidden>
+                <circle cx="8" cy="8" r="3" stroke="currentColor" stroke-width="1.4"></circle>
+                <path d="M8 1.8v1.4M8 12.8v1.4M1.8 8h1.4M12.8 8h1.4M3.6 3.6l1 1M11.4 11.4l1 1M12.4 3.6l-1 1M4.6 11.4l-1 1" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"></path>
+              </svg>
+              <svg class="theme-svg" id="themeIconDark" viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true" hidden>
+                <path d="M13.2 9.9A5.4 5.4 0 0 1 6.1 2.8a5.4 5.4 0 1 0 7.1 7.1Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"></path>
+              </svg>
             </button>
             <div class="theme-menu" id="themeMenu" role="menu" aria-label="Color theme" hidden>
               <button type="button" role="menuitemradio" aria-checked="false" data-theme-choice="system"><span>System</span><span class="theme-check" aria-hidden="true"></span></button>
-              <button type="button" role="menuitemradio" aria-checked="false" data-theme-choice="light"><span>Light</span><span class="theme-check" aria-hidden="true"></span></button>
-              <button type="button" role="menuitemradio" aria-checked="false" data-theme-choice="dark"><span>Dark</span><span class="theme-check" aria-hidden="true"></span></button>
+              <button type="button" role="menuitemradio" aria-checked="false" data-theme-choice="light"><span>Paper Light</span><span class="theme-check" aria-hidden="true"></span></button>
+              <button type="button" role="menuitemradio" aria-checked="false" data-theme-choice="dark"><span>Graphite Dark</span><span class="theme-check" aria-hidden="true"></span></button>
             </div>
           </div>
+
+          <button class="toolbar-button" id="traceTopButton" type="button" title="Inspect safe workflow trace" hidden>
+            <svg viewBox="0 0 16 16" width="13" height="13" fill="none" aria-hidden="true">
+              <path d="M2.5 11.5 6 7.5l3.2 2.5 4.3-5.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"></path>
+            </svg>
+            <span class="toolbar-label">Trace</span>
+          </button>
+
+          <button class="toolbar-button" id="evidenceToggleButton" type="button" aria-expanded="false" aria-controls="evidenceDrawer" title="Toggle Evidence Inspector" disabled>
+            <svg viewBox="0 0 16 16" width="13" height="13" fill="none" aria-hidden="true">
+              <rect x="1.5" y="2.25" width="13" height="11.5" rx="1.75" stroke="currentColor" stroke-width="1.4"></rect>
+              <path d="M9.8 2.25v11.5" stroke="currentColor" stroke-width="1.4"></path>
+            </svg>
+            <span class="toolbar-label">Sources</span>
+            <span class="toolbar-count" id="evidenceCount">0</span>
+          </button>
         </div>
       </header>
 
-      <section class="chat-scroll" id="chatScroll" aria-label="FinRAG conversation">
+      <section class="chat-scroll" id="chatScroll" aria-label="FinRAG workspace">
+        <!-- EMPTY RESEARCH DESK (data-driven from /api/catalogue) -->
         <div class="welcome" id="welcomePanel">
-          <div class="welcome-orb" aria-hidden="true"><span>F</span></div>
-          <p class="welcome-kicker">Document-grounded financial research</p>
-          <h2>What can I help you research?</h2>
-          <p class="welcome-copy">Ask about a filing or earnings call. FinRAG keeps the answer tied to the selected company, period, and evidence.</p>
-          <div class="suggestion-label">Suggested questions</div>
-          <div class="prompt-grid" id="promptGrid">
-            <button type="button" data-prompt="Summarize Microsoft's 2024 risk factors from its 10-K.">
-              <span class="prompt-icon" aria-hidden="true">01</span>
-              <span><strong>Risk overview</strong><small>Summarize material filing risks</small></span>
-              <span class="prompt-arrow" aria-hidden="true">&rarr;</span>
-            </button>
-            <button type="button" data-prompt="What did Tesla management say about automotive margins in its 2025 transcript?">
-              <span class="prompt-icon" aria-hidden="true">02</span>
-              <span><strong>Management commentary</strong><small>Review an earnings call</small></span>
-              <span class="prompt-arrow" aria-hidden="true">&rarr;</span>
-            </button>
-            <button type="button" data-prompt="Compare MSFT 2024 and 2025 revenue from the 10-Ks in a table.">
-              <span class="prompt-icon" aria-hidden="true">03</span>
-              <span><strong>Period comparison</strong><small>Preserve reported values and units</small></span>
-              <span class="prompt-arrow" aria-hidden="true">&rarr;</span>
-            </button>
+          <div class="welcome-intro">
+            <div class="corpus-pill" id="corpusPill">
+              <span class="status-dot" id="corpusDot" aria-hidden="true"></span>
+              <span class="corpus-summary" id="corpusSummary">Connecting to local index...</span>
+              <span class="corpus-divider" aria-hidden="true">·</span>
+              <button class="corpus-toggle" id="toggleMatrixButton" type="button" aria-expanded="false" aria-controls="coverageMatrixWrap">Coverage matrix</button>
+            </div>
+            <h2>Research SEC filings with verified citations</h2>
+            <p class="welcome-copy">Lock company, fiscal year, and filing type inside the composer before running your query.</p>
+          </div>
+
+          <div class="coverage-matrix-wrap" id="coverageMatrixWrap" hidden>
+            <div class="table-scroll" role="region" aria-label="Indexed corpus coverage matrix">
+              <table class="coverage-table" id="coverageTable">
+                <thead id="coverageTableHead"></thead>
+                <tbody id="coverageTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Empty-state mount point for the SINGLE unified composer -->
+          <div class="empty-composer-slot" id="emptyComposerSlot"></div>
+
+          <div class="starter-list" id="promptGrid" aria-label="Sample research questions"></div>
+        </div>
+
+        <!-- ACTIVE CONVERSATION / EXECUTIVE MEMO THREAD -->
+        <div class="messages" id="messages" role="log" aria-live="polite" aria-relevant="additions"></div>
+
+        <!-- LIVE SSE PIPELINE STEPPER -->
+        <div class="stage-bar" id="stageBar" role="status" aria-live="polite" hidden>
+          <div class="stage-header">
+            <div class="stage-title">
+              <span class="stage-timer" id="stageTimer">0.0s</span>
+              <span id="stageText">Preparing analysis...</span>
+            </div>
+            <button class="text-button danger-text" id="stopButton" type="button">Stop</button>
+          </div>
+          <ol class="stepper-list" id="stepperList"></ol>
+          <div class="stage-skeleton" aria-hidden="true">
+            <span class="skeleton-line sk-short"></span>
+            <span class="skeleton-line sk-full"></span>
+            <span class="skeleton-line sk-wide"></span>
           </div>
         </div>
-        <div class="messages" id="messages" role="log" aria-live="polite" aria-relevant="additions"></div>
       </section>
 
-      <div class="stage-bar" id="stageBar" role="status" aria-live="polite" hidden>
-        <span class="stage-spinner" aria-hidden="true"></span>
-        <span id="stageText">Preparing analysis...</span>
-        <button class="text-button danger-text" id="stopButton" type="button">Stop</button>
-      </div>
       <div class="retry-bar" id="retryBar" hidden>
         <span>The last request did not complete.</span>
         <button class="text-button" id="retryButton" type="button">Retry</button>
       </div>
 
-      <footer class="composer-wrap">
-        <form class="composer" id="composerForm">
-          <label class="sr-only" for="questionInput">Ask a financial question</label>
-          <textarea id="questionInput" rows="1" maxlength="4000" placeholder="Ask about a filing, metric, risk, or earnings call..." autocomplete="off"></textarea>
-          <div class="composer-actions">
-            <span class="keyboard-hint" aria-hidden="true">Enter</span>
-            <button class="send-button" id="sendButton" type="submit" aria-label="Send question" disabled>
-              <span aria-hidden="true">&uarr;</span>
-            </button>
-          </div>
-        </form>
-        <p class="composer-note">Shift+Enter for a new line. Verify important financial decisions against the cited source.</p>
+      <!-- BOTTOM COMPOSER SLOT (Unified composer moves here when chat has messages) -->
+      <footer class="composer-wrap" id="bottomComposerSlot" hidden>
+        <div class="composer-container" id="bottomComposerContainer">
+          <form class="composer" id="composerForm">
+            <label class="sr-only" for="questionInput">Ask a financial question</label>
+            <textarea id="questionInput" rows="1" maxlength="4000" placeholder="Ask about a filing, metric, risk, or earnings call..." autocomplete="off"></textarea>
+
+            <div class="composer-bar">
+              <div class="composer-scopes">
+                <!-- Company combobox (full keyboard listbox accessibility preserved) -->
+                <div class="company-picker" id="companyPicker">
+                  <button
+                    class="scope-chip company-trigger"
+                    id="companyPickerButton"
+                    type="button"
+                    role="combobox"
+                    aria-label="Company scope"
+                    aria-controls="companyMenu"
+                    aria-expanded="false"
+                    aria-haspopup="listbox"
+                    disabled
+                  >
+                    <span id="companySelectedText">All companies</span>
+                    <svg class="select-chevron-svg" viewBox="0 0 12 12" width="11" height="11" fill="none" aria-hidden="true">
+                      <path d="M3 4.5 6 7.5l3-3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"></path>
+                    </svg>
+                  </button>
+                  <div class="company-menu" id="companyMenu" role="listbox" aria-label="Company scope options" hidden></div>
+                  <select class="native-hidden-select" id="companyFilter" tabindex="-1" aria-hidden="true" disabled>
+                    <option value="">All companies</option>
+                  </select>
+                </div>
+
+                <!-- Fiscal year selector -->
+                <label class="sr-only" for="yearFilter">Fiscal year scope</label>
+                <select class="scope-select" id="yearFilter" disabled>
+                  <option value="">All years</option>
+                </select>
+
+                <!-- Sliding-pill Evidence Basis segmented control -->
+                <div class="seg-track" id="docSegTrack" role="group" aria-label="Evidence basis">
+                  <span class="seg-thumb" id="docSegThumb" aria-hidden="true"></span>
+                  <button class="seg-btn" type="button" data-doc-seg="" aria-pressed="true" disabled>All</button>
+                  <button class="seg-btn" type="button" data-doc-seg="10K" aria-pressed="false" disabled>10-K</button>
+                  <button class="seg-btn" type="button" data-doc-seg="TRANSCRIPT" aria-pressed="false" disabled>Call</button>
+                </div>
+                <select class="native-hidden-select" id="documentFilter" tabindex="-1" aria-hidden="true" disabled>
+                  <option value="">10-K and transcript</option>
+                </select>
+              </div>
+
+              <div class="composer-actions">
+                <kbd class="kbd-cap" aria-hidden="true">/</kbd>
+                <button class="send-button" id="sendButton" type="submit" aria-label="Analyze question" disabled>
+                  <span>Analyze</span>
+                  <svg viewBox="0 0 16 16" width="12" height="12" fill="none" aria-hidden="true">
+                    <path d="M3 8h10M13 8 8.8 3.8M13 8l-4.2 4.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path>
+                  </svg>
+                </button>
+              </div>
+            </div>
+          </form>
+          <p class="composer-note">Shift+Enter for newline · Scope locks before search · Offline indexed corpus</p>
+        </div>
       </footer>
     </main>
+
+    <!-- DRAGGABLE SPLIT-PANE RESIZE HANDLE -->
+    <div class="resize-handle" id="evidenceResizeHandle" role="separator" aria-orientation="vertical" aria-label="Resize Evidence Inspector" title="Drag to resize" hidden></div>
+
+    <!-- ON-DEMAND RIGHT-HAND EVIDENCE INSPECTOR -->
+    <aside class="evidence-drawer" id="evidenceDrawer" aria-labelledby="evidenceTitle" hidden>
+      <header class="drawer-header">
+        <div class="drawer-heading">
+          <h2 id="evidenceTitle">Evidence</h2>
+          <span class="drawer-counter" id="evidenceCounter">0 / 0</span>
+        </div>
+        <div class="drawer-nav">
+          <button class="icon-button drawer-icon-btn" id="evidencePrevButton" type="button" aria-label="Previous source" title="Previous source">
+            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
+              <path d="M10 3.5 5.5 8 10 12.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path>
+            </svg>
+          </button>
+          <button class="icon-button drawer-icon-btn" id="evidenceNextButton" type="button" aria-label="Next source" title="Next source">
+            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
+              <path d="M6 3.5 10.5 8 6 12.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path>
+            </svg>
+          </button>
+          <button class="icon-button drawer-icon-btn close-btn" id="closeEvidenceButton" type="button" aria-label="Close Evidence Inspector" title="Close (Esc)">
+            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
+              <path d="m4 4 8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <div class="drawer-tabs-bar">
+        <div class="drawer-tabs" id="evidenceTabs" role="tablist" aria-label="Retrieved sources"></div>
+        <span class="doc-badge" id="evidenceDocBadge" hidden></span>
+      </div>
+
+      <div class="drawer-body" id="evidenceBody">
+        <p class="empty-dialog">Select a citation or source pill to inspect the underlying filing excerpt.</p>
+      </div>
+
+      <footer class="drawer-footer">
+        <button class="toolbar-button" id="copyExcerptButton" type="button" disabled>Copy excerpt</button>
+        <span class="drawer-shortcut"><kbd class="kbd-cap">Esc</kbd> closes</span>
+      </footer>
+    </aside>
+
+    <button class="evidence-scrim" id="evidenceScrim" type="button" aria-label="Close Evidence Inspector" tabindex="-1" hidden></button>
   </div>
 
-  <dialog class="evidence-dialog" id="evidenceDialog" aria-labelledby="evidenceTitle">
-    <div class="dialog-shell">
-      <header class="dialog-header">
-        <div>
-          <p class="dialog-kicker">Grounding record</p>
-          <h2 id="evidenceTitle">Evidence sources</h2>
-        </div>
-        <button class="icon-button" id="closeEvidenceButton" type="button" aria-label="Close evidence">&times;</button>
-      </header>
-      <div class="evidence-list" id="evidenceList"></div>
-    </div>
-  </dialog>
-
+  <!-- SAFE WORKFLOW TRACE DIALOG -->
   <dialog class="trace-dialog" id="traceDialog" aria-labelledby="traceTitle">
     <div class="dialog-shell">
       <header class="dialog-header">
         <div>
-          <p class="dialog-kicker">Safe diagnostics</p>
+          <p class="dialog-kicker">Allowlisted diagnostics</p>
           <h2 id="traceTitle">Workflow trace</h2>
         </div>
-        <button class="icon-button" id="closeTraceButton" type="button" aria-label="Close workflow trace">&times;</button>
+        <button class="icon-button drawer-icon-btn" id="closeTraceButton" type="button" aria-label="Close workflow trace">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
+            <path d="m4 4 8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path>
+          </svg>
+        </button>
       </header>
       <pre class="trace-output" id="traceOutput"></pre>
     </div>
   </dialog>
 
+  <!-- COMMAND PALETTE DIALOG (Ctrl+K / Cmd+K) -->
+  <dialog class="palette-dialog" id="paletteDialog" aria-label="Command palette">
+    <div class="palette-shell">
+      <div class="palette-search">
+        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
+          <circle cx="7" cy="7" r="4.5" stroke="currentColor" stroke-width="1.4"></circle>
+          <path d="m10.4 10.4 3.1 3.1" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"></path>
+        </svg>
+        <label class="sr-only" for="paletteInput">Search commands</label>
+        <input id="paletteInput" type="text" placeholder="Jump to analysis, scope, theme, or action..." autocomplete="off">
+        <kbd class="kbd-cap">Esc</kbd>
+      </div>
+      <ul class="palette-list" id="paletteList" role="listbox" aria-label="Commands"></ul>
+    </div>
+  </dialog>
+
+  <!-- TOP-CENTER TOASTS (never collide with composer or Evidence Inspector) -->
   <div class="toast-region" id="toastRegion" role="region" aria-label="Notifications" aria-live="polite"></div>
 </body>
 </html>
