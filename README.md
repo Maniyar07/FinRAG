@@ -2,11 +2,39 @@
 
 **Evidence-grounded financial research over SEC 10-K filings and Q4 earnings-call transcripts.**
 
-Python 3.12 · FastAPI · LangGraph · Qdrant · BM25 · OpenAI · Streamlit · Optional Cohere Reranking
+[![CI](https://github.com/Maniyar07/FinRAG/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Maniyar07/FinRAG/actions/workflows/ci.yml)
+![Python 3.12](https://img.shields.io/badge/python-3.12-blue)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 FinRAG resolves company, fiscal year, and document scope *before* searching; combines dense vector search and BM25 keyword search with parent-child context; computes arithmetic in exact `Decimal` over validated fact IDs; and returns cited answers only when the indexed corpus supports them.
 
+![FinRAG comparison table with synced inline citations and side-by-side SEC 10-K Evidence Inspector](docs/images/ui-evidence-inspector.png)
+
 > **Disclaimer:** FinRAG is an offline-corpus document research system, not a live market-data service or investment adviser. Verify material conclusions against the cited filing or transcript.
+
+---
+
+## Interface Tour
+
+| Research Desk (Empty State) | Live SSE Pipeline Stepper |
+| --- | --- |
+| ![FinRAG empty research desk with unified scope composer and starter prompts](docs/images/ui-empty-desk.png) | ![FinRAG live SSE streaming pipeline stepper with progress indicators](docs/images/ui-streaming-pipeline.jpg) |
+
+- **Unified composer:** Company, fiscal year, and `All | 10-K | Call` scope controls live directly inside the auto-growing prompt dock.
+- **Side-by-side verification:** Clicking any inline `[S#]` citation or source pill opens the resizable **Evidence Inspector** with the exact filing excerpt, section, and page metadata.
+- **Paper Light & Graphite Dark:** Crisp CSP-safe vanilla HTML/CSS/JS frontend (`zero innerHTML`, zero external CDNs).
+
+---
+
+## Why Not a Basic Tutorial RAG?
+
+| Failure Mode | Basic Tutorial RAG | FinRAG |
+| --- | --- | --- |
+| Cross-company / year bleed | Mixes MSFT 2024 & TSLA 2025 chunks | Deterministic scope locking *before* retrieval |
+| Broken financial tables | Naive token slicing drops headers/units | Table-safe parent-child context + cell provenance |
+| LLM arithmetic errors | Floating-point guesses in prose | Exact `Decimal` calculator over validated fact IDs |
+| Fake or broken citations | Unchecked `[S1]` tags | Citation audit + explicit refusal on missing evidence |
+| Reproducibility | Mutable vector store, ad-hoc tests | Immutable SHA-256 versioned indexes + green CI |
 
 ---
 
@@ -80,9 +108,10 @@ Full contracts: [docs/api.md](docs/api.md).
 
 ## Verification Status
 
-Latest offline suite (**20 December 2026**, `langgraph-experiment` — see [CURRENT_STATE.md](CURRENT_STATE.md)):
+Latest offline suite (**20 December 2026**, `main` with green GitHub Actions CI — see [CURRENT_STATE.md](CURRENT_STATE.md)):
 
-- **759 passed**, **70 subtests passed**, **48 deprecation warnings** across `finrag/tests` and `finrag/fine_tuning/dataset_factory/tests` (tracing disabled; fixtures/controlled providers).
+- **759 passed**, **70 subtests passed**, **48 deprecation warnings** locally (**758 passed, 1 skipped** in clean CI snapshot without untracked local fine-tuning split).
+- Historical RAGAS snapshots (30 / 60 / 90 questions): see [docs/evaluation-history.md](docs/evaluation-history.md).
 - Run locally with:
 
 ```powershell
@@ -108,6 +137,7 @@ $env:LANGCHAIN_TRACING_V2 = "false"
 | Handover & archive restoration | [docs/handover-restore.md](docs/handover-restore.md) |
 | Proposed V2 design (not yet shipped) | [docs/rfc-v2-design.md](docs/rfc-v2-design.md) |
 | Evaluation harness & RAGAS guide | [finrag/evals/README.md](finrag/evals/README.md) |
+| Historical RAGAS benchmark snapshots | [docs/evaluation-history.md](docs/evaluation-history.md) |
 | Separate QLoRA fine-tuning experiments | [finrag/fine_tuning/README.md](finrag/fine_tuning/README.md) |
 | Contributor instructions | [AGENTS.md](AGENTS.md) |
 | Historical dated reviews & repair logs | `docs/archive/` |
